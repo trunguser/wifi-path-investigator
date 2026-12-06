@@ -20,8 +20,9 @@ class PathProbeTests(unittest.TestCase):
         self.assertEqual(closed_result["outcome"], "refused")
 
     def test_summary_does_not_turn_failure_into_latency(self):
-        result = summarize([{"outcome": "refused", "connect_ms": 1}, {"outcome": "timeout", "connect_ms": 1000}])
+        result = summarize([{"outcome": "refused", "dns_ms": 2, "connect_ms": 1}, {"outcome": "timeout", "dns_ms": 4, "connect_ms": 1000}])
         self.assertIsNone(result["median_successful_connect_ms"])
+        self.assertEqual(result["median_resolved_dns_ms"], 3)
         self.assertEqual(result["outcomes"]["refused"], 1)
 
     def test_no_wifi_conclusion_from_tcp_success(self):
