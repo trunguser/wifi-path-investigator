@@ -1,4 +1,5 @@
 import argparse
+import errno
 import json
 import os
 import threading
@@ -146,7 +147,12 @@ def main():
     args = parser.parse_args()
     if not 1 <= args.port <= 65535:
         parser.error("port must be 1..65535")
-    server = create_server(args.port)
+    try:
+        server = create_server(args.port)
+    except OSError as error:
+        if error.errno == errno.EADDRINUSE:
+            parser.exit(2, f"Port {args.port} is already in use. Stop the previous server or run: python3 web_app.py --port {args.port + 1 if args.port < 65535 else 8787}\n")
+        raise
     print(f"Open http://127.0.0.1:{server.server_port}", flush=True)
     try:
         server.serve_forever()

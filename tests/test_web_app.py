@@ -1,6 +1,8 @@
 import json
 import os
 import socket
+import subprocess
+import sys
 import threading
 import unittest
 import urllib.error
@@ -121,6 +123,17 @@ class WebAppTests(unittest.TestCase):
         request = json.dumps({"mode": "gemini", "report": report}).encode()
         status, _, _ = self.request("/api/assistant", request, {"Content-Type": "application/json"})
         self.assertEqual(status, 503)
+
+    def test_busy_port_reports_next_action(self):
+        with socket.socket() as listener:
+            listener.bind(("127.0.0.1", 0))
+            listener.listen(1)
+            port = listener.getsockname()[1]
+            result = subprocess.run([sys.executable, "web_app.py", "--port", str(port)], capture_output=True, text=True, timeout=3)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("already in use", result.stderr)
+        self.assertIn("--port", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
 
     def test_gemini_error_does_not_expose_key(self):
         outcomes = {key: 0 for key in ("connected", "refused", "timeout", "dns_error", "connect_error")}
