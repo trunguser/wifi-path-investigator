@@ -28,7 +28,8 @@ class WebAppTests(unittest.TestCase):
             with urllib.request.urlopen(request, timeout=3) as response:
                 return response.status, response.read(), response.headers
         except urllib.error.HTTPError as response:
-            return response.code, response.read(), response.headers
+            with response:
+                return response.code, response.read(), response.headers
 
     def test_static_page_and_security_headers(self):
         status, body, headers = self.request("/")
