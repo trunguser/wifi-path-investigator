@@ -38,8 +38,10 @@ def probe(host, port, timeout):
 
 def summarize(samples):
     durations = [sample["connect_ms"] for sample in samples if sample["outcome"] == "connected"]
+    dns_durations = [sample["dns_ms"] for sample in samples if sample["outcome"] != "dns_error"]
     return {
         "outcomes": {name: sum(sample["outcome"] == name for sample in samples) for name in ("connected", "refused", "timeout", "dns_error", "connect_error")},
+        "median_resolved_dns_ms": round(statistics.median(dns_durations), 3) if dns_durations else None,
         "median_successful_connect_ms": round(statistics.median(durations), 3) if durations else None,
     }
 
