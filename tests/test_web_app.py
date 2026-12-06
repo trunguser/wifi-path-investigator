@@ -1,0 +1,103 @@
+import json
+import socket
+import threading
+import unittest
+import urllib.error
+import urllib.request
+
+from web_app import create_server
+
+
+class WebAppTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.server = create_server(0)
+        cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
+        cls.thread.start()
+        cls.base = f"http://127.0.0.1:{cls.server.server_port}"
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+        cls.server.server_close()
+        cls.thread.join(timeout=2)
+
+    def request(self, path, data=None, headers=None):
+        request = urllib.request.Request(self.base + path, data=data, headers=headers or {})
+        try:
+            with urllib.request.urlopen(request, timeout=3) as response:
+                return response.status, response.read(), response.headers
+        except urllib.error.HTTPError as response:
+            return response.code, response.read(), response.headers
+
+    def test_static_page_and_security_headers(self):
+        status, body, headers = self.request("/")
+        self.assertEqual(status, 200)
+        self.assertIn(b"Loopback Lab", body)
+        self.assertEqual(headers["X-Frame-Options"], "DENY")
+        self.assertEqual(headers["Cache-Control"], "no-store")
+        for asset in ("/app.js", "/style.css"):
+            asset_status, asset_body, _ = self.request(asset)
+            self.assertEqual(asset_status, 200)
+            self.assertTrue(asset_body)
+
+    def test_only_expected_assets(self):
+        status, _, _ = self.request("/../path_probe.py")
+        self.assertEqual(status, 404)
+
+    def test_open_and_closed_services(self):
+        with socket.socket() as listener:
+            listener.bind(("127.0.0.1", 0))
+            listener.listen(4)
+            port = listener.getsockname()[1]
+            payload = json.dumps({"local_port": port, "remote_port": port, "samples": 2}).encode()
+            status, body, _ = self.request("/api/runs", payload, {"Content-Type": "application/json"})
+        self.assertEqual(status, 200)
+        report = json.loads(body)
+        self.assertEqual(report["local"]["outcomes"]["connected"], 2)
+        self.assertEqual(report["remote"]["outcomes"]["connected"], 2)
+        self.assertNotIn("127.0.0.1", body.decode())
+        self.assertIn("did not exercise a Wi-Fi link", report["assessment"])
+
+    def test_refused_port_interpretation(self):
+        with socket.socket() as listener:
+            listener.bind(("127.0.0.1", 0))
+            listener.listen(2)
+            open_port = listener.getsockname()[1]
+            with socket.socket() as unavailable:
+                unavailable.bind(("127.0.0.1", 0))
+                closed_port = unavailable.getsockname()[1]
+            payload = json.dumps({"local_port": open_port, "remote_port": closed_port, "samples": 1}).encode()
+            status, body, _ = self.request("/api/runs", payload, {"Content-Type": "application/json"})
+        self.assertEqual(status, 200)
+        report = json.loads(body)
+        self.assertEqual(report["remote"]["outcomes"]["refused"], 1)
+        self.assertIn("not a Wi-Fi failure", report["assessment"])
+
+    def test_rejects_arbitrary_target(self):
+        payload = json.dumps({"local_port": 8765, "remote_port": 8766, "samples": 1, "host": "example.com"}).encode()
+        status, _, _ = self.request("/api/runs", payload, {"Content-Type": "application/json"})
+        self.assertEqual(status, 400)
+
+    def test_rejects_cross_origin_and_non_json(self):
+        payload = b'{"local_port":8765,"remote_port":8766,"samples":1}'
+        status, _, _ = self.request("/api/runs", payload, {"Content-Type": "application/json", "Origin": "https://example.com"})
+        self.assertEqual(status, 403)
+        status, _, _ = self.request("/api/runs", payload, {"Content-Type": "text/plain"})
+        self.assertEqual(status, 415)
+
+    def test_rejects_invalid_counts(self):
+        payload = json.dumps({"local_port": 8765, "remote_port": 8766, "samples": 100}).encode()
+        status, _, _ = self.request("/api/runs", payload, {"Content-Type": "application/json"})
+        self.assertEqual(status, 400)
+
+    def test_rejects_bool_as_port_and_oversized_body(self):
+        payload = json.dumps({"local_port": True, "remote_port": 8766, "samples": 1}).encode()
+        status, _, _ = self.request("/api/runs", payload, {"Content-Type": "application/json"})
+        self.assertEqual(status, 400)
+        status, _, _ = self.request("/api/runs", b"x" * 1025, {"Content-Type": "application/json"})
+        self.assertEqual(status, 413)
+
+
+if __name__ == "__main__":
+    unittest.main()
