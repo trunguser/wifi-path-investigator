@@ -1,0 +1,87 @@
+import argparse
+import json
+import socket
+import statistics
+import time
+
+
+def probe(host, port, timeout):
+    started = time.monotonic()
+    try:
+        addresses = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except socket.gaierror:
+        return {"outcome": "dns_error", "dns_ms": round((time.monotonic() - started) * 1000, 3), "connect_ms": None}
+
+    dns_ms = round((time.monotonic() - started) * 1000, 3)
+    connection_started = time.monotonic()
+    deadline = connection_started + timeout
+    outcome = "connect_error"
+    for family, kind, protocol, _, address in addresses:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            outcome = "timeout"
+            break
+        try:
+            with socket.socket(family, kind, protocol) as connection:
+                connection.settimeout(remaining)
+                connection.connect(address)
+            outcome = "connected"
+            break
+        except socket.timeout:
+            outcome = "timeout"
+        except ConnectionRefusedError:
+            outcome = "refused"
+        except OSError:
+            outcome = "connect_error"
+    return {"outcome": outcome, "dns_ms": dns_ms, "connect_ms": round((time.monotonic() - connection_started) * 1000, 3)}
+
+
+def summarize(samples):
+    durations = [sample["connect_ms"] for sample in samples if sample["outcome"] == "connected"]
+    dns_durations = [sample["dns_ms"] for sample in samples if sample["outcome"] != "dns_error"]
+    return {
+        "outcomes": {name: sum(sample["outcome"] == name for sample in samples) for name in ("connected", "refused", "timeout", "dns_error", "connect_error")},
+        "median_resolved_dns_ms": round(statistics.median(dns_durations), 3) if dns_durations else None,
+        "median_successful_connect_ms": round(statistics.median(durations), 3) if durations else None,
+    }
+
+
+def assessment(local, remote):
+    local_ok = local["outcomes"]["connected"]
+    remote_ok = remote["outcomes"]["connected"]
+    if local_ok and remote_ok:
+        return "Both configured TCP services responded during this run. Wi-Fi quality was not measured."
+    if not local_ok:
+        return "The local reference service did not respond consistently. Check that it accepts TCP before interpreting this as a network fault."
+    return "The local reference responded, but the remote service did not respond consistently. This does not isolate DNS, Wi-Fi, routing, or the remote server."
+
+
+def endpoint(value):
+    host, separator, port_text = value.rpartition(":")
+    if not separator or not host or not port_text.isdecimal() or not 1 <= int(port_text) <= 65535:
+        raise argparse.ArgumentTypeError("expected HOST:PORT with port 1..65535")
+    return host, int(port_text)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Compare TCP reachability of two services you choose")
+    parser.add_argument("--local", required=True, type=endpoint, help="local reference service HOST:PORT")
+    parser.add_argument("--remote", required=True, type=endpoint, help="remote reference service HOST:PORT")
+    parser.add_argument("--samples", type=int, default=5)
+    parser.add_argument("--timeout", type=float, default=1.0)
+    args = parser.parse_args(argv)
+    if not 1 <= args.samples <= 30 or not 0.1 <= args.timeout <= 10:
+        parser.error("samples must be 1..30 and timeout must be 0.1..10 seconds")
+
+    local_samples = []
+    remote_samples = []
+    for _ in range(args.samples):
+        local_samples.append(probe(*args.local, args.timeout))
+        remote_samples.append(probe(*args.remote, args.timeout))
+    local = summarize(local_samples)
+    remote = summarize(remote_samples)
+    print(json.dumps({"schema_version": 1, "samples_per_service": args.samples, "local": local, "remote": remote, "assessment": assessment(local, remote), "limitations": ["TCP service availability is not Wi-Fi quality.", "Targets, IP addresses and DNS answers are omitted from this report.", "Measurements are sequential; timing can reflect resolver and host behavior."]}, indent=2))
+
+
+if __name__ == "__main__":
+    main()
