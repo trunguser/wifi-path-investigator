@@ -40,6 +40,7 @@ flowchart TD
 ```
 
 The web interface accepts only numeric ports and always probes `127.0.0.1`; the CLI has explicit operator-selected targets. These are deliberately different scopes. The web app does not inspect or configure Wi-Fi and does not send a report to a server.
+In the loopback example, `median_resolved_dns_ms` is time spent in address resolution for a numeric address; it is **not** a DNS server latency measurement.
 
 Both targets are deliberately loopback in this reproducible example. For investigation on your own network, choose a known responsive local TCP service and a remote service you are allowed to test. A router with no TCP service at the chosen port is not a valid reference. The program makes sequential, bounded TCP connections; no packet capture or privileged access is needed.
 
