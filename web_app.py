@@ -1,0 +1,124 @@
+import argparse
+import json
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from path_probe import probe, summarize
+
+
+ASSETS = {
+    "/": ("index.html", "text/html; charset=utf-8"),
+    "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+    "/style.css": ("style.css", "text/css; charset=utf-8"),
+}
+WEB_ROOT = Path(__file__).resolve().parent / "web"
+
+
+def interpret_loopback(local, remote, samples):
+    if local["outcomes"]["connected"] < samples:
+        return "The reference service did not accept every connection. Check that it is running and listening on the selected port."
+    if remote["outcomes"]["connected"] == samples:
+        return "Both loopback services accepted every connection. This run did not exercise a Wi-Fi link."
+    if remote["outcomes"]["refused"] == samples:
+        return "The comparison loopback port refused every connection. This is consistent with no service listening there; it is not a Wi-Fi failure."
+    return "The comparison service produced mixed or incomplete outcomes. Inspect its local state; this run did not exercise a Wi-Fi link."
+
+
+def create_server(port=8787):
+    run_lock = threading.Lock()
+
+    class Handler(BaseHTTPRequestHandler):
+        def respond(self, status, body, content_type="application/json; charset=utf-8"):
+            self.send_response(status)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("X-Frame-Options", "DENY")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def error(self, status, message):
+            self.respond(status, json.dumps({"error": message}).encode("utf-8"))
+
+        def permitted_request(self):
+            return self.headers.get("Host") == f"127.0.0.1:{self.server.server_port}"
+
+        def do_GET(self):
+            if not self.permitted_request():
+                return self.error(403, "Open this app using 127.0.0.1")
+            asset = ASSETS.get(self.path)
+            if asset is None:
+                return self.error(404, "Not found")
+            filename, content_type = asset
+            self.respond(200, (WEB_ROOT / filename).read_bytes(), content_type)
+
+        def do_POST(self):
+            if not self.permitted_request() or self.headers.get("Origin") not in (None, f"http://127.0.0.1:{self.server.server_port}"):
+                return self.error(403, "Request origin is not allowed")
+            if self.path != "/api/runs":
+                return self.error(404, "Not found")
+            if self.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json":
+                return self.error(415, "Expected application/json")
+            try:
+                length = int(self.headers.get("Content-Length", ""))
+            except ValueError:
+                return self.error(400, "Missing content length")
+            if not 1 <= length <= 1024:
+                return self.error(413, "Request is too large or empty")
+            try:
+                payload = json.loads(self.rfile.read(length))
+            except (UnicodeError, json.JSONDecodeError):
+                return self.error(400, "Invalid JSON")
+            if not isinstance(payload, dict) or set(payload) != {"local_port", "remote_port", "samples"}:
+                return self.error(400, "Expected local_port, remote_port and samples")
+            local_port, remote_port, samples = (payload[k] for k in ("local_port", "remote_port", "samples"))
+            if any(type(value) is not int for value in (local_port, remote_port, samples)) or not all(1 <= p <= 65535 for p in (local_port, remote_port)) or not 1 <= samples <= 10:
+                return self.error(400, "Ports must be 1..65535 and samples 1..10")
+            if not run_lock.acquire(blocking=False):
+                return self.error(429, "A run is already active")
+            try:
+                local_samples = []
+                remote_samples = []
+                for _ in range(samples):
+                    local_samples.append(probe("127.0.0.1", local_port, 0.5))
+                    remote_samples.append(probe("127.0.0.1", remote_port, 0.5))
+                local = summarize(local_samples)
+                remote = summarize(remote_samples)
+                result = {
+                    "schema_version": 1,
+                    "scope": "loopback TCP services only",
+                    "samples_per_service": samples,
+                    "local": local,
+                    "remote": remote,
+                    "assessment": interpret_loopback(local, remote, samples),
+                    "limitation": "This run cannot measure or diagnose Wi-Fi radio quality.",
+                }
+                self.respond(200, json.dumps(result).encode("utf-8"))
+            finally:
+                run_lock.release()
+
+    return ThreadingHTTPServer(("127.0.0.1", port), Handler)
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Run the loopback web investigation lab")
+    parser.add_argument("--port", type=int, default=8787)
+    args = parser.parse_args()
+    if not 1 <= args.port <= 65535:
+        parser.error("port must be 1..65535")
+    server = create_server(args.port)
+    print(f"Open http://127.0.0.1:{server.server_port}", flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+
+
+if __name__ == "__main__":
+    main()

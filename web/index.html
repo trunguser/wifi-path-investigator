@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Wi-Fi Path Investigator — Loopback Lab</title>
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <main class="shell">
+    <header>
+      <p class="eyebrow">Connectivity investigation · local lab</p>
+      <h1>Find out what a connection test actually proves.</h1>
+      <p class="intro">Compare two TCP services on your own Mac. Separate observations from conclusions before investigating Wi-Fi.</p>
+      <div class="scope"><strong>Scope of this release</strong><span>Loopback TCP investigation · no Wi-Fi radio measurement · no cloud upload</span></div>
+    </header>
+    <section class="panel" aria-labelledby="run-title">
+      <div class="section-heading"><span class="step">01</span><h2 id="run-title">Configure a controlled run</h2></div>
+      <p>Start a reference service with <code>python3 -m http.server 8765 --bind 127.0.0.1</code>. Leave port 8766 closed to observe refusal.</p>
+      <form id="run-form">
+        <label>Listening service port<input name="local_port" type="number" min="1" max="65535" value="8765" required></label>
+        <label>Comparison service port<input name="remote_port" type="number" min="1" max="65535" value="8766" required></label>
+        <label>Samples per service<input name="samples" type="number" min="1" max="10" value="5" required></label>
+        <button type="submit">Run investigation</button>
+      </form>
+      <p class="fine">This web interface only probes <code>127.0.0.1</code>. It never scans a Wi-Fi network or changes your router.</p>
+    </section>
+    <section class="panel" aria-labelledby="result-title">
+      <div class="section-heading"><span class="step">02</span><h2 id="result-title">Evidence and interpretation</h2></div>
+      <p id="status" role="status" aria-live="polite">Run the lab to see measured outcomes.</p>
+      <div id="results" class="results" hidden>
+        <div class="cards">
+          <article><h3>Listening reference</h3><p id="local-result"></p><p class="metric" id="local-metric"></p><p class="fine" id="local-dns"></p></article>
+          <article><h3>Comparison service</h3><p id="remote-result"></p><p class="metric" id="remote-metric"></p><p class="fine" id="remote-dns"></p></article>
+        </div>
+        <h3>What the evidence allows us to say</h3>
+        <p id="assessment" class="interpretation"></p>
+        <button id="download" type="button" class="secondary">Download redacted JSON</button>
+      </div>
+    </section>
+    <section class="method" aria-labelledby="method-title">
+      <div class="section-heading"><span class="step">03</span><h2 id="method-title">How to read the evidence</h2></div>
+      <div class="method-grid"><p><strong>Connected</strong><br>The selected service accepted a TCP connection during this run.</p><p><strong>Refused</strong><br>The connection was rejected. This does not establish a Wi-Fi fault.</p><p><strong>Timeout</strong><br>No response arrived within the configured window. The cause needs another experiment.</p></div>
+    </section>
+    <footer>Built as a reproducible experiment. TCP service results alone cannot establish Wi-Fi signal quality, interference, or root cause.</footer>
+  </main>
+</body>
+</html>
