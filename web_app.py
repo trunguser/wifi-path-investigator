@@ -1,10 +1,12 @@
 import argparse
 import json
+import os
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from path_probe import probe, summarize
+from assistant_engine import gemini_suggestion, normalize_report, offline_suggestion
 
 
 ASSETS = {
@@ -50,6 +52,9 @@ def create_server(port=8787):
         def do_GET(self):
             if not self.permitted_request():
                 return self.error(403, "Open this app using 127.0.0.1")
+            if self.path == "/api/assistant/status":
+                configured = bool(os.environ.get("GEMINI_API_KEY"))
+                return self.respond(200, json.dumps({"gemini_available": configured, "gemini_calls_remaining": max(0, 5 - self.server.gemini_calls) if configured else 0}).encode("utf-8"))
             asset = ASSETS.get(self.path)
             if asset is None:
                 return self.error(404, "Not found")
@@ -59,7 +64,7 @@ def create_server(port=8787):
         def do_POST(self):
             if not self.permitted_request() or self.headers.get("Origin") not in (None, f"http://127.0.0.1:{self.server.server_port}"):
                 return self.error(403, "Request origin is not allowed")
-            if self.path != "/api/runs":
+            if self.path not in ("/api/runs", "/api/assistant"):
                 return self.error(404, "Not found")
             if self.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json":
                 return self.error(415, "Expected application/json")
@@ -67,12 +72,14 @@ def create_server(port=8787):
                 length = int(self.headers.get("Content-Length", ""))
             except ValueError:
                 return self.error(400, "Missing content length")
-            if not 1 <= length <= 1024:
+            if not 1 <= length <= (4096 if self.path == "/api/assistant" else 1024):
                 return self.error(413, "Request is too large or empty")
             try:
                 payload = json.loads(self.rfile.read(length))
             except (UnicodeError, json.JSONDecodeError):
                 return self.error(400, "Invalid JSON")
+            if self.path == "/api/assistant":
+                return self.assist(payload, run_lock)
             if not isinstance(payload, dict) or set(payload) != {"local_port", "remote_port", "samples"}:
                 return self.error(400, "Expected local_port, remote_port and samples")
             local_port, remote_port, samples = (payload[k] for k in ("local_port", "remote_port", "samples"))
@@ -101,7 +108,36 @@ def create_server(port=8787):
             finally:
                 run_lock.release()
 
-    return ThreadingHTTPServer(("127.0.0.1", port), Handler)
+        def assist(self, payload, run_lock):
+            if not isinstance(payload, dict) or set(payload) != {"report", "mode"} or payload["mode"] not in ("offline", "gemini"):
+                return self.error(400, "Expected report and offline or gemini mode")
+            if not run_lock.acquire(blocking=False):
+                return self.error(429, "A run is already active")
+            try:
+                try:
+                    report = normalize_report(payload["report"])
+                except ValueError:
+                    return self.error(400, "Unable to interpret this report")
+                if payload["mode"] == "offline":
+                    result = offline_suggestion(report)
+                else:
+                    key = os.environ.get("GEMINI_API_KEY")
+                    if not key:
+                        return self.error(503, "Gemini is not configured on this server")
+                    if self.server.gemini_calls >= 5:
+                        return self.error(429, "Gemini call limit reached for this server session")
+                    self.server.gemini_calls += 1
+                    try:
+                        result = gemini_suggestion(report, key)
+                    except ValueError:
+                        return self.error(502, "Gemini did not return a usable suggestion")
+                self.respond(200, json.dumps(result).encode("utf-8"))
+            finally:
+                run_lock.release()
+
+    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    server.gemini_calls = 0
+    return server
 
 
 def main():

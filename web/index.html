@@ -43,6 +43,17 @@
       <div class="section-heading"><span class="step">03</span><h2 id="method-title">How to read the evidence</h2></div>
       <div class="method-grid"><p><strong>Connected</strong><br>The selected service accepted a TCP connection during this run.</p><p><strong>Refused</strong><br>The connection was rejected. This does not establish a Wi-Fi fault.</p><p><strong>Timeout</strong><br>No response arrived within the configured window. The cause needs another experiment.</p></div>
     </section>
+    <section class="panel" aria-labelledby="assistant-title">
+      <div class="section-heading"><span class="step">04</span><h2 id="assistant-title">Investigation assistant</h2></div>
+      <p>Choose the next experiment from the measurements above. Local rules work without a key. Gemini can optionally select among the same reviewed steps; it never runs commands.</p>
+      <div class="assistant-actions">
+        <button id="offline-assist" type="button" disabled>Suggest with local rules</button>
+        <button id="gemini-assist" type="button" class="secondary" disabled>Ask Gemini to choose</button>
+      </div>
+      <label class="consent"><input id="gemini-consent" type="checkbox"> I choose to send only outcome counts and lab scope to Gemini for this request. Provider usage may incur charges.</label>
+      <p id="assistant-status" role="status" aria-live="polite">Run an investigation first.</p>
+      <article id="assistant-result" class="suggestion" hidden><p class="eyebrow" id="assistant-source"></p><h3 id="assistant-step"></h3><p id="assistant-instruction"></p><p class="fine" id="assistant-evidence"></p></article>
+    </section>
     <footer>Built as a reproducible experiment. TCP service results alone cannot establish Wi-Fi signal quality, interference, or root cause.</footer>
   </main>
 </body>

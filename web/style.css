@@ -33,4 +33,10 @@ button:disabled { opacity: .6; cursor: wait; }
 .method-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; line-height: 1.55; color: #536965; }
 .method-grid strong { color: #19302d; }
 footer { font-size: 13px; padding: 18px 4px; }
+.assistant-actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 20px 0; }
+.assistant-actions button { width: auto; }
+.consent { display: flex; align-items: flex-start; gap: 10px; font-size: 13px; font-weight: 500; color: #536965; line-height: 1.5; }
+.consent input { width: 18px; height: 18px; margin: 1px 0 0; flex: none; }
+.suggestion { border: 1px solid #b9dacb; background: #eff8f2; border-radius: 12px; padding: 18px 22px; margin-top: 20px; }
+.suggestion h3 { margin: 8px 0; }
 @media (max-width: 680px) { .shell { padding: 32px 16px; } .panel { padding: 22px; } form, .cards, .method-grid { grid-template-columns: 1fr; } .method { padding: 20px 8px; } }

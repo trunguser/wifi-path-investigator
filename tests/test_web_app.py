@@ -1,9 +1,11 @@
 import json
+import os
 import socket
 import threading
 import unittest
 import urllib.error
 import urllib.request
+from unittest.mock import patch
 
 from web_app import create_server
 
@@ -98,6 +100,37 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(status, 400)
         status, _, _ = self.request("/api/runs", b"x" * 1025, {"Content-Type": "application/json"})
         self.assertEqual(status, 413)
+
+    def test_offline_assistant_uses_run_outcomes(self):
+        with socket.socket() as listener:
+            listener.bind(("127.0.0.1", 0))
+            listener.listen(2)
+            port = listener.getsockname()[1]
+            payload = json.dumps({"local_port": port, "remote_port": port, "samples": 1}).encode()
+            status, body, _ = self.request("/api/runs", payload, {"Content-Type": "application/json"})
+        self.assertEqual(status, 200)
+        request = json.dumps({"mode": "offline", "report": json.loads(body)}).encode()
+        status, body, _ = self.request("/api/assistant", request, {"Content-Type": "application/json"})
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body)["step_id"], "repeat_run")
+
+    def test_unconfigured_gemini_does_not_call_provider(self):
+        outcomes = {key: 0 for key in ("connected", "refused", "timeout", "dns_error", "connect_error")}
+        outcomes["connected"] = 1
+        report = {"scope": "loopback TCP services only", "samples_per_service": 1, "local": {"outcomes": outcomes}, "remote": {"outcomes": outcomes}}
+        request = json.dumps({"mode": "gemini", "report": report}).encode()
+        status, _, _ = self.request("/api/assistant", request, {"Content-Type": "application/json"})
+        self.assertEqual(status, 503)
+
+    def test_gemini_error_does_not_expose_key(self):
+        outcomes = {key: 0 for key in ("connected", "refused", "timeout", "dns_error", "connect_error")}
+        outcomes["connected"] = 1
+        report = {"scope": "loopback TCP services only", "samples_per_service": 1, "local": {"outcomes": outcomes}, "remote": {"outcomes": outcomes}}
+        request = json.dumps({"mode": "gemini", "report": report}).encode()
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-only-secret"}), patch("web_app.gemini_suggestion", side_effect=ValueError("test-only-secret")):
+            status, body, _ = self.request("/api/assistant", request, {"Content-Type": "application/json"})
+        self.assertEqual(status, 502)
+        self.assertNotIn(b"test-only-secret", body)
 
 
 if __name__ == "__main__":
