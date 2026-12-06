@@ -1,0 +1,38 @@
+import socket
+import threading
+import unittest
+
+from path_probe import assessment, endpoint, probe, summarize
+
+
+class PathProbeTests(unittest.TestCase):
+    def test_open_and_closed_loopback_port(self):
+        with socket.socket() as listener:
+            listener.bind(("127.0.0.1", 0))
+            listener.listen(1)
+            port = listener.getsockname()[1]
+            worker = threading.Thread(target=lambda: listener.accept()[0].close())
+            worker.start()
+            open_result = probe("127.0.0.1", port, 1)
+            worker.join(timeout=2)
+        closed_result = probe("127.0.0.1", port, 1)
+        self.assertEqual(open_result["outcome"], "connected")
+        self.assertEqual(closed_result["outcome"], "refused")
+
+    def test_summary_does_not_turn_failure_into_latency(self):
+        result = summarize([{"outcome": "refused", "connect_ms": 1}, {"outcome": "timeout", "connect_ms": 1000}])
+        self.assertIsNone(result["median_successful_connect_ms"])
+        self.assertEqual(result["outcomes"]["refused"], 1)
+
+    def test_no_wifi_conclusion_from_tcp_success(self):
+        successful = {"outcomes": {"connected": 1}}
+        self.assertIn("Wi-Fi quality was not measured", assessment(successful, successful))
+
+    def test_endpoint_validation(self):
+        self.assertEqual(endpoint("127.0.0.1:8080"), ("127.0.0.1", 8080))
+        with self.assertRaises(Exception):
+            endpoint("127.0.0.1:0")
+
+
+if __name__ == "__main__":
+    unittest.main()
