@@ -138,6 +138,25 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(status, 400)
         self.assertEqual(json.loads(response)["error"], "Ambiguous request")
 
+    def test_rejects_incomplete_request_body(self):
+        body = b'{"local_port":8765}'
+        request = (
+            f"POST /api/runs HTTP/1.1\r\n"
+            f"Host: 127.0.0.1:{self.server.server_port}\r\n"
+            "Content-Type: application/json\r\n"
+            f"Content-Length: {len(body) + 5}\r\n"
+            "Connection: close\r\n\r\n"
+        ).encode("ascii") + body
+        with socket.create_connection(("127.0.0.1", self.server.server_port), timeout=3) as client:
+            client.sendall(request)
+            client.shutdown(socket.SHUT_WR)
+            response = b""
+            while chunk := client.recv(4096):
+                response += chunk
+        status_line, _, response_body = response.partition(b"\r\n\r\n")
+        self.assertIn(b" 400 ", status_line)
+        self.assertEqual(json.loads(response_body)["error"], "Incomplete request body")
+
     def test_rejects_duplicate_json_keys_and_constants(self):
         bodies = (
             b'{"local_port":8765,"remote_port":8766,"samples":1,"samples":2}',
