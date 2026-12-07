@@ -54,6 +54,19 @@
       <p id="assistant-status" role="status" aria-live="polite">Run an investigation first.</p>
       <article id="assistant-result" class="suggestion" hidden><p class="eyebrow" id="assistant-source"></p><h3 id="assistant-step"></h3><p id="assistant-instruction"></p><p class="fine" id="assistant-evidence"></p></article>
     </section>
+    <section class="panel" aria-labelledby="radio-title">
+      <div class="section-heading"><span class="step">05</span><h2 id="radio-title">macOS Wi-Fi radio snapshot</h2></div>
+      <p>Read one point-in-time CoreWLAN snapshot without collecting SSID, BSSID, IP addresses or interface identifiers. A single snapshot describes the current link; it does not establish interference or root cause.</p>
+      <button id="wifi-snapshot" type="button">Measure Wi-Fi radio</button>
+      <p id="wifi-status" role="status" aria-live="polite">No radio measurement collected.</p>
+      <div id="wifi-results" class="radio-grid" hidden>
+        <article><span>RSSI</span><strong id="wifi-rssi"></strong><small>dBm</small></article>
+        <article><span>Noise</span><strong id="wifi-noise"></strong><small>dBm</small></article>
+        <article><span>SNR</span><strong id="wifi-snr"></strong><small>dB</small></article>
+        <article><span>Channel</span><strong id="wifi-channel"></strong><small>number</small></article>
+        <article><span>Transmit rate</span><strong id="wifi-rate"></strong><small>Mbps</small></article>
+      </div>
+    </section>
     <footer>Built as a reproducible experiment. TCP service results alone cannot establish Wi-Fi signal quality, interference, or root cause.</footer>
   </main>
 </body>
