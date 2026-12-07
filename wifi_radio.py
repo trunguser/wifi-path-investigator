@@ -1,0 +1,98 @@
+import json
+import platform
+import subprocess
+from pathlib import Path
+
+
+SNAPSHOT_KEYS = {
+    "schemaVersion",
+    "platform",
+    "interfacePowerOn",
+    "available",
+    "rssiDbm",
+    "noiseDbm",
+    "snrDb",
+    "channel",
+    "transmitRateMbps",
+}
+
+
+def unavailable(reason):
+    return {
+        "schema_version": 1,
+        "available": False,
+        "reason": reason,
+        "measurements": None,
+        "privacy": "SSID, BSSID, IP addresses and interface identifiers are not collected.",
+    }
+
+
+def validate_snapshot(raw):
+    if not isinstance(raw, dict) or set(raw) != SNAPSHOT_KEYS:
+        raise ValueError("Unexpected CoreWLAN output")
+    if raw["schemaVersion"] != 1 or raw["platform"] != "macOS CoreWLAN":
+        raise ValueError("Unsupported snapshot schema")
+    if type(raw["interfacePowerOn"]) is not bool or type(raw["available"]) is not bool:
+        raise ValueError("Invalid interface state")
+    if not raw["available"]:
+        measurement_fields = ("rssiDbm", "noiseDbm", "snrDb", "channel", "transmitRateMbps")
+        if any(raw[field] is not None for field in measurement_fields):
+            raise ValueError("Unavailable snapshot contains measurements")
+        return unavailable("Wi-Fi radio measurements were unavailable. Check that Wi-Fi is on and macOS permits access.")
+    if not raw["interfacePowerOn"]:
+        raise ValueError("Available snapshot requires Wi-Fi power")
+    integer_fields = ("rssiDbm", "noiseDbm", "snrDb", "channel")
+    if any(type(raw[field]) is not int for field in integer_fields):
+        raise ValueError("Invalid radio measurement")
+    if not -120 <= raw["rssiDbm"] <= -1 or not -120 <= raw["noiseDbm"] <= -1:
+        raise ValueError("Radio measurement is outside the accepted range")
+    if raw["snrDb"] != raw["rssiDbm"] - raw["noiseDbm"] or not 1 <= raw["channel"] <= 233:
+        raise ValueError("Inconsistent radio measurement")
+    rate = raw["transmitRateMbps"]
+    if type(rate) not in (int, float) or not 0 <= rate <= 100000:
+        raise ValueError("Invalid transmit rate")
+    return {
+        "schema_version": 1,
+        "available": True,
+        "reason": None,
+        "measurements": {
+            "rssi_dbm": raw["rssiDbm"],
+            "noise_dbm": raw["noiseDbm"],
+            "snr_db": raw["snrDb"],
+            "channel": raw["channel"],
+            "transmit_rate_mbps": float(rate),
+        },
+        "privacy": "SSID, BSSID, IP addresses and interface identifiers are not collected.",
+    }
+
+
+def collect_snapshot(runner=None, system=None):
+    current_system = system or platform.system()
+    if current_system != "Darwin":
+        return unavailable("Wi-Fi radio collection is supported only on macOS in this release.")
+    script = Path(__file__).resolve().with_name("macos_wifi_snapshot.swift")
+    execute = runner or subprocess.run
+    try:
+        result = execute(
+            ["xcrun", "swift", str(script)],
+            capture_output=True,
+            text=True,
+            timeout=20,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return unavailable("The macOS CoreWLAN helper could not run.")
+    if result.returncode != 0:
+        return unavailable("The macOS CoreWLAN helper did not return a measurement.")
+    try:
+        return validate_snapshot(json.loads(result.stdout))
+    except (json.JSONDecodeError, ValueError):
+        return unavailable("The macOS CoreWLAN helper returned an unsupported result.")
+
+
+def main():
+    print(json.dumps(collect_snapshot(), indent=2))
+
+
+if __name__ == "__main__":
+    main()

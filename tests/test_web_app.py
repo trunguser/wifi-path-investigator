@@ -224,6 +224,19 @@ class WebAppTests(unittest.TestCase):
         self.assertIn("--port", result.stderr)
         self.assertNotIn("Traceback", result.stderr)
 
+    def test_wifi_snapshot_endpoint_excludes_identifiers(self):
+        snapshot = {"schema_version": 1, "available": True, "reason": None, "measurements": {"rssi_dbm": -58, "noise_dbm": -92, "snr_db": 34, "channel": 44, "transmit_rate_mbps": 720.0}, "privacy": "No identifiers"}
+        with patch("web_app.collect_snapshot", return_value=snapshot):
+            get_status, _, _ = self.request("/api/wifi/snapshot")
+            status, body, _ = self.request(
+                "/api/wifi/snapshot", b"{}", {"Content-Type": "application/json"}
+            )
+        self.assertEqual(get_status, 404)
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body)["measurements"]["snr_db"], 34)
+        self.assertNotIn(b"ssid", body.lower())
+        self.assertNotIn(b"bssid", body.lower())
+
     def test_gemini_error_does_not_expose_key(self):
         outcomes = {key: 0 for key in ("connected", "refused", "timeout", "dns_error", "connect_error")}
         outcomes["connected"] = 1

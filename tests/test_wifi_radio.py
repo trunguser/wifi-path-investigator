@@ -1,0 +1,83 @@
+import json
+import subprocess
+import unittest
+
+from wifi_radio import collect_snapshot, validate_snapshot
+
+
+def raw_snapshot(**changes):
+    value = {
+        "schemaVersion": 1,
+        "platform": "macOS CoreWLAN",
+        "interfacePowerOn": True,
+        "available": True,
+        "rssiDbm": -58,
+        "noiseDbm": -92,
+        "snrDb": 34,
+        "channel": 44,
+        "transmitRateMbps": 720.0,
+    }
+    value.update(changes)
+    return value
+
+
+class Result:
+    def __init__(self, returncode=0, stdout=""):
+        self.returncode = returncode
+        self.stdout = stdout
+        self.stderr = ""
+
+
+class WifiRadioTests(unittest.TestCase):
+    def test_valid_snapshot_keeps_only_non_identifying_measurements(self):
+        snapshot = validate_snapshot(raw_snapshot())
+        self.assertTrue(snapshot["available"])
+        self.assertEqual(snapshot["measurements"]["snr_db"], 34)
+        self.assertEqual(
+            set(snapshot["measurements"]),
+            {"rssi_dbm", "noise_dbm", "snr_db", "channel", "transmit_rate_mbps"},
+        )
+
+    def test_inconsistent_snr_is_rejected(self):
+        with self.assertRaises(ValueError):
+            validate_snapshot(raw_snapshot(snrDb=99))
+
+    def test_unavailable_snapshot_is_not_coerced_to_zero(self):
+        snapshot = validate_snapshot(raw_snapshot(available=False, rssiDbm=None, noiseDbm=None, snrDb=None, channel=None, transmitRateMbps=None))
+        self.assertFalse(snapshot["available"])
+        self.assertIsNone(snapshot["measurements"])
+
+    def test_unavailable_snapshot_cannot_hide_measurements(self):
+        with self.assertRaises(ValueError):
+            validate_snapshot(raw_snapshot(available=False))
+
+    def test_available_snapshot_requires_powered_interface(self):
+        with self.assertRaises(ValueError):
+            validate_snapshot(raw_snapshot(interfacePowerOn=False))
+
+    def test_non_macos_is_explicitly_unsupported(self):
+        snapshot = collect_snapshot(system="Linux")
+        self.assertFalse(snapshot["available"])
+        self.assertIn("macOS", snapshot["reason"])
+
+    def test_runner_receives_fixed_helper_command(self):
+        def runner(command, **options):
+            self.assertEqual(command[:2], ["xcrun", "swift"])
+            self.assertTrue(command[2].endswith("macos_wifi_snapshot.swift"))
+            self.assertEqual(options["timeout"], 20)
+            return Result(stdout=json.dumps(raw_snapshot()))
+
+        snapshot = collect_snapshot(runner=runner, system="Darwin")
+        self.assertEqual(snapshot["measurements"]["rssi_dbm"], -58)
+
+    def test_helper_failure_returns_unavailable_without_stderr(self):
+        def runner(command, **options):
+            return Result(returncode=1, stdout="")
+
+        snapshot = collect_snapshot(runner=runner, system="Darwin")
+        self.assertFalse(snapshot["available"])
+        self.assertNotIn("stderr", snapshot)
+
+
+if __name__ == "__main__":
+    unittest.main()

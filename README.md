@@ -53,6 +53,24 @@ The Gemini integration uses the Interactions REST API and a server-side environm
 
 The assistant is a next-step selector, not a Wi-Fi diagnostic system. It cannot decide whether a router, ISP, DNS server, or wireless channel caused a failure from this loopback report.
 
+### macOS Wi-Fi radio snapshot
+
+The radio adapter uses Apple's CoreWLAN framework through a small Swift helper. It collects one point-in-time snapshot containing RSSI, noise, derived SNR, channel number, and transmit rate. It deliberately does not request or return SSID, BSSID, IP addresses, interface names, saved networks, or credentials.
+
+Run the adapter directly:
+
+```bash
+python3 wifi_radio.py
+```
+
+Or start the web console and select **Measure Wi-Fi radio**. The browser invokes a guarded JSON
+`POST`; a plain cross-site `GET` cannot start the helper. On non-macOS systems, when Wi-Fi is off,
+when the Swift toolchain is unavailable, or when CoreWLAN does not provide valid values, the adapter
+returns `available: false` with no synthetic measurement. The helper command has a 20-second timeout
+and its stderr is not returned through the HTTP API.
+
+The snapshot does not label a signal as good or bad. RSSI and noise are point-in-time observations; transmit rate is a negotiated link value rather than application throughput. A channel number alone does not demonstrate congestion or interference. Useful conclusions require repeated measurements under a stated condition and an independent connectivity or throughput experiment.
+
 Both targets are deliberately loopback in this reproducible example. For investigation on your own network, choose a known responsive local TCP service and a remote service you are allowed to test. A router with no TCP service at the chosen port is not a valid reference. The program makes sequential, bounded TCP connections; no packet capture or privileged access is needed.
 
 ## Reading the result
@@ -67,9 +85,14 @@ The report counts outcomes for each service. `median_resolved_dns_ms` includes a
   duplicate JSON keys, and non-standard JSON constants instead of choosing an ambiguous interpretation.
 - No automatic router configuration or credential collection.
 - AI receives only validated numeric outcome counts and cannot run commands or change network settings. An invalid model-selected step is rejected. The external request occurs only after the user opts in.
+- The CoreWLAN helper receives no target from the browser and emits a fixed JSON schema without network identifiers. Python rejects missing, inconsistent, or out-of-range values before returning a measurement.
 - DNS and TCP timing can include scheduling and host effects; they are observations, not diagnoses.
 - This first version is a connectivity path probe. Wi-Fi RSSI, noise, roaming and packet loss need separate, platform-specific measurements and their own tests before any Wi-Fi claim.
 
 ## Development status
 
-The author ran 12 tests and started the web server on a Mac with Python 3.14; the test run exposed an `HTTPError` resource warning, now addressed in PR #3. The browser form and actual measurements on that Mac have not yet been reviewed. The optional Gemini adapter is contract-tested with a fake response but has not made a verified live call. AI assisted with the implementation; the author will run and review new behavior before reporting observed outcomes. The local web server is a lab interface, not a remotely deployed service.
+The automated suite covers the loopback probe, local HTTP boundary, assistant contract, and radio
+schema. The optional Gemini adapter is tested with a fake response but has not made a verified live
+call. The CoreWLAN adapter is tested through controlled fixtures outside macOS; compilation and real
+radio values on the author's Mac are **not yet verified**. The local web server is a lab interface,
+not a remotely deployed service.

@@ -8,6 +8,7 @@ from pathlib import Path
 
 from path_probe import probe, summarize
 from assistant_engine import gemini_suggestion, normalize_report, offline_suggestion
+from wifi_radio import collect_snapshot
 
 
 ASSETS = {
@@ -55,6 +56,7 @@ def interpret_loopback(local, remote, samples):
 
 def create_server(port=8787):
     run_lock = threading.Lock()
+    radio_lock = threading.Lock()
 
     class Handler(BaseHTTPRequestHandler):
         def respond(self, status, body, content_type="application/json; charset=utf-8"):
@@ -112,7 +114,7 @@ def create_server(port=8787):
                 f"http://127.0.0.1:{self.server.server_port}",
             ):
                 return self.error(403, "Request origin is not allowed")
-            if self.path not in ("/api/runs", "/api/assistant"):
+            if self.path not in ("/api/runs", "/api/assistant", "/api/wifi/snapshot"):
                 return self.error(404, "Not found")
             if (headers["Content-Type"] or "").split(";")[0].strip().lower() != "application/json":
                 return self.error(415, "Expected application/json")
@@ -129,6 +131,15 @@ def create_server(port=8787):
                 payload = strict_json_loads(body)
             except (UnicodeError, json.JSONDecodeError, InvalidJsonValue):
                 return self.error(400, "Invalid JSON")
+            if self.path == "/api/wifi/snapshot":
+                if payload != {}:
+                    return self.error(400, "Expected an empty object")
+                if not radio_lock.acquire(blocking=False):
+                    return self.error(429, "A Wi-Fi measurement is already active")
+                try:
+                    return self.respond(200, json.dumps(collect_snapshot()).encode("utf-8"))
+                finally:
+                    radio_lock.release()
             if self.path == "/api/assistant":
                 return self.assist(payload, run_lock)
             if not isinstance(payload, dict) or set(payload) != {"local_port", "remote_port", "samples"}:
