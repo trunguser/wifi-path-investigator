@@ -35,7 +35,12 @@ def validate_snapshot(raw):
     if type(raw["interfacePowerOn"]) is not bool or type(raw["available"]) is not bool:
         raise ValueError("Invalid interface state")
     if not raw["available"]:
+        measurement_fields = ("rssiDbm", "noiseDbm", "snrDb", "channel", "transmitRateMbps")
+        if any(raw[field] is not None for field in measurement_fields):
+            raise ValueError("Unavailable snapshot contains measurements")
         return unavailable("Wi-Fi radio measurements were unavailable. Check that Wi-Fi is on and macOS permits access.")
+    if not raw["interfacePowerOn"]:
+        raise ValueError("Available snapshot requires Wi-Fi power")
     integer_fields = ("rssiDbm", "noiseDbm", "snrDb", "channel")
     if any(type(raw[field]) is not int for field in integer_fields):
         raise ValueError("Invalid radio measurement")

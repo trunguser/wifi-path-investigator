@@ -227,7 +227,11 @@ class WebAppTests(unittest.TestCase):
     def test_wifi_snapshot_endpoint_excludes_identifiers(self):
         snapshot = {"schema_version": 1, "available": True, "reason": None, "measurements": {"rssi_dbm": -58, "noise_dbm": -92, "snr_db": 34, "channel": 44, "transmit_rate_mbps": 720.0}, "privacy": "No identifiers"}
         with patch("web_app.collect_snapshot", return_value=snapshot):
-            status, body, _ = self.request("/api/wifi/snapshot")
+            get_status, _, _ = self.request("/api/wifi/snapshot")
+            status, body, _ = self.request(
+                "/api/wifi/snapshot", b"{}", {"Content-Type": "application/json"}
+            )
+        self.assertEqual(get_status, 404)
         self.assertEqual(status, 200)
         self.assertEqual(json.loads(body)["measurements"]["snr_db"], 34)
         self.assertNotIn(b"ssid", body.lower())

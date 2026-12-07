@@ -114,7 +114,11 @@ document.querySelector("#wifi-snapshot").addEventListener("click", async event =
   results.hidden = true;
   status.textContent = "Reading CoreWLAN measurements…";
   try {
-    const response = await fetch("/api/wifi/snapshot");
+    const response = await fetch("/api/wifi/snapshot", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: "{}"
+    });
     const snapshot = await response.json();
     if (!response.ok) throw new Error(snapshot.error || "Measurement failed");
     if (!snapshot.available) {

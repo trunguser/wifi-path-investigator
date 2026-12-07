@@ -47,6 +47,14 @@ class WifiRadioTests(unittest.TestCase):
         self.assertFalse(snapshot["available"])
         self.assertIsNone(snapshot["measurements"])
 
+    def test_unavailable_snapshot_cannot_hide_measurements(self):
+        with self.assertRaises(ValueError):
+            validate_snapshot(raw_snapshot(available=False))
+
+    def test_available_snapshot_requires_powered_interface(self):
+        with self.assertRaises(ValueError):
+            validate_snapshot(raw_snapshot(interfacePowerOn=False))
+
     def test_non_macos_is_explicitly_unsupported(self):
         snapshot = collect_snapshot(system="Linux")
         self.assertFalse(snapshot["available"])
