@@ -63,7 +63,11 @@ Run the adapter directly:
 python3 wifi_radio.py
 ```
 
-Or start the web console and select **Measure Wi-Fi radio**. On non-macOS systems, when Wi-Fi is off, when the Swift toolchain is unavailable, or when CoreWLAN does not provide valid values, the adapter returns `available: false` with no synthetic measurement. The helper command has a 20-second timeout and its stderr is not returned through the HTTP API.
+Or start the web console and select **Measure Wi-Fi radio**. The browser invokes a guarded JSON
+`POST`; a plain cross-site `GET` cannot start the helper. On non-macOS systems, when Wi-Fi is off,
+when the Swift toolchain is unavailable, or when CoreWLAN does not provide valid values, the adapter
+returns `available: false` with no synthetic measurement. The helper command has a 20-second timeout
+and its stderr is not returned through the HTTP API.
 
 The snapshot does not label a signal as good or bad. RSSI and noise are point-in-time observations; transmit rate is a negotiated link value rather than application throughput. A channel number alone does not demonstrate congestion or interference. Useful conclusions require repeated measurements under a stated condition and an independent connectivity or throughput experiment.
 
@@ -87,4 +91,8 @@ The report counts outcomes for each service. `median_resolved_dns_ms` includes a
 
 ## Development status
 
-The author ran 20 tests and started the web server on a Mac with Python 3.14. That run exposed an occupied-port failure, addressed in PR #5 with a tested retry message. The optional Gemini adapter is contract-tested with a fake response but has not made a verified live call. The CoreWLAN adapter and Swift helper are tested through controlled fixtures outside macOS; compilation and real radio values on the author's Mac are **not yet verified**. AI assisted with the implementation; the author will run and review new behavior before reporting observed outcomes. The local web server is a lab interface, not a remotely deployed service.
+The automated suite covers the loopback probe, local HTTP boundary, assistant contract, and radio
+schema. The optional Gemini adapter is tested with a fake response but has not made a verified live
+call. The CoreWLAN adapter is tested through controlled fixtures outside macOS; compilation and real
+radio values on the author's Mac are **not yet verified**. The local web server is a lab interface,
+not a remotely deployed service.
