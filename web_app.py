@@ -8,6 +8,7 @@ from pathlib import Path
 
 from path_probe import probe, summarize
 from assistant_engine import gemini_suggestion, normalize_report, offline_suggestion
+from wifi_radio import collect_snapshot
 
 
 ASSETS = {
@@ -55,6 +56,7 @@ def interpret_loopback(local, remote, samples):
 
 def create_server(port=8787):
     run_lock = threading.Lock()
+    radio_lock = threading.Lock()
 
     class Handler(BaseHTTPRequestHandler):
         def respond(self, status, body, content_type="application/json; charset=utf-8"):
@@ -95,6 +97,13 @@ def create_server(port=8787):
             if self.path == "/api/assistant/status":
                 configured = bool(os.environ.get("GEMINI_API_KEY"))
                 return self.respond(200, json.dumps({"gemini_available": configured, "gemini_calls_remaining": max(0, 5 - self.server.gemini_calls) if configured else 0}).encode("utf-8"))
+            if self.path == "/api/wifi/snapshot":
+                if not radio_lock.acquire(blocking=False):
+                    return self.error(429, "A Wi-Fi measurement is already active")
+                try:
+                    return self.respond(200, json.dumps(collect_snapshot()).encode("utf-8"))
+                finally:
+                    radio_lock.release()
             asset = ASSETS.get(self.path)
             if asset is None:
                 return self.error(404, "Not found")

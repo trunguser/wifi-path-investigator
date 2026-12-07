@@ -106,6 +106,36 @@ async function askAssistant(mode) {
 offlineButton.addEventListener("click", () => askAssistant("offline"));
 geminiButton.addEventListener("click", () => askAssistant("gemini"));
 
+document.querySelector("#wifi-snapshot").addEventListener("click", async event => {
+  const button = event.currentTarget;
+  const status = document.querySelector("#wifi-status");
+  const results = document.querySelector("#wifi-results");
+  button.disabled = true;
+  results.hidden = true;
+  status.textContent = "Reading CoreWLAN measurements…";
+  try {
+    const response = await fetch("/api/wifi/snapshot");
+    const snapshot = await response.json();
+    if (!response.ok) throw new Error(snapshot.error || "Measurement failed");
+    if (!snapshot.available) {
+      status.textContent = snapshot.reason;
+      return;
+    }
+    const values = snapshot.measurements;
+    document.querySelector("#wifi-rssi").textContent = values.rssi_dbm;
+    document.querySelector("#wifi-noise").textContent = values.noise_dbm;
+    document.querySelector("#wifi-snr").textContent = values.snr_db;
+    document.querySelector("#wifi-channel").textContent = values.channel;
+    document.querySelector("#wifi-rate").textContent = values.transmit_rate_mbps;
+    results.hidden = false;
+    status.textContent = "Snapshot collected. Repeat under a controlled condition before comparing values.";
+  } catch (error) {
+    status.textContent = `Unable to collect Wi-Fi measurements: ${error.message}`;
+  } finally {
+    button.disabled = false;
+  }
+});
+
 downloadButton.addEventListener("click", () => {
   if (!latestReport) return;
   const url = URL.createObjectURL(new Blob([JSON.stringify(latestReport, null, 2)], {type: "application/json"}));
