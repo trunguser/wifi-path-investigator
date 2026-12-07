@@ -18,6 +18,31 @@ ASSETS = {
 WEB_ROOT = Path(__file__).resolve().parent / "web"
 
 
+class InvalidJsonValue(ValueError):
+    pass
+
+
+def object_without_duplicate_keys(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise InvalidJsonValue("duplicate object key")
+        result[key] = value
+    return result
+
+
+def reject_json_constant(_value):
+    raise InvalidJsonValue("non-standard JSON constant")
+
+
+def strict_json_loads(value):
+    return json.loads(
+        value,
+        object_pairs_hook=object_without_duplicate_keys,
+        parse_constant=reject_json_constant,
+    )
+
+
 def interpret_loopback(local, remote, samples):
     if local["outcomes"]["connected"] < samples:
         return "The reference service did not accept every connection. Check that it is running and listening on the selected port."
@@ -47,11 +72,25 @@ def create_server(port=8787):
         def error(self, status, message):
             self.respond(status, json.dumps({"error": message}).encode("utf-8"))
 
-        def permitted_request(self):
-            return self.headers.get("Host") == f"127.0.0.1:{self.server.server_port}"
+        def request_headers(self, names):
+            values = {}
+            for name in names:
+                entries = self.headers.get_all(name, [])
+                if len(entries) > 1:
+                    return None
+                values[name] = entries[0] if entries else None
+            if self.headers.get_all("Transfer-Encoding", []):
+                return None
+            return values
+
+        def permitted_host(self, host):
+            return host == f"127.0.0.1:{self.server.server_port}"
 
         def do_GET(self):
-            if not self.permitted_request():
+            headers = self.request_headers(("Host",))
+            if headers is None:
+                return self.error(400, "Ambiguous request")
+            if not self.permitted_host(headers["Host"]):
                 return self.error(403, "Open this app using 127.0.0.1")
             if self.path == "/api/assistant/status":
                 configured = bool(os.environ.get("GEMINI_API_KEY"))
@@ -63,21 +102,32 @@ def create_server(port=8787):
             self.respond(200, (WEB_ROOT / filename).read_bytes(), content_type)
 
         def do_POST(self):
-            if not self.permitted_request() or self.headers.get("Origin") not in (None, f"http://127.0.0.1:{self.server.server_port}"):
+            headers = self.request_headers(
+                ("Host", "Origin", "Content-Type", "Content-Length")
+            )
+            if headers is None:
+                return self.error(400, "Ambiguous request")
+            if not self.permitted_host(headers["Host"]) or headers["Origin"] not in (
+                None,
+                f"http://127.0.0.1:{self.server.server_port}",
+            ):
                 return self.error(403, "Request origin is not allowed")
             if self.path not in ("/api/runs", "/api/assistant"):
                 return self.error(404, "Not found")
-            if self.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json":
+            if (headers["Content-Type"] or "").split(";")[0].strip().lower() != "application/json":
                 return self.error(415, "Expected application/json")
             try:
-                length = int(self.headers.get("Content-Length", ""))
+                length = int(headers["Content-Length"] or "")
             except ValueError:
                 return self.error(400, "Missing content length")
             if not 1 <= length <= (4096 if self.path == "/api/assistant" else 1024):
                 return self.error(413, "Request is too large or empty")
+            body = self.rfile.read(length)
+            if len(body) != length:
+                return self.error(400, "Incomplete request body")
             try:
-                payload = json.loads(self.rfile.read(length))
-            except (UnicodeError, json.JSONDecodeError):
+                payload = strict_json_loads(body)
+            except (UnicodeError, json.JSONDecodeError, InvalidJsonValue):
                 return self.error(400, "Invalid JSON")
             if self.path == "/api/assistant":
                 return self.assist(payload, run_lock)
