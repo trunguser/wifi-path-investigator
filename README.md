@@ -63,6 +63,18 @@ Run the adapter directly:
 python3 wifi_radio.py
 ```
 
+For a bounded comparison interval, collect 2–10 observations with an explicit delay:
+
+```bash
+python3 wifi_radio_series.py --samples 5 --interval 1
+```
+
+The series preserves every observation, counts unavailable samples separately, and summarizes only
+available measurements with median, minimum, and maximum. It also reports the observed channel
+distribution. Observations use relative offsets rather than wall-clock timestamps to avoid adding
+unnecessary identifying metadata. The series deliberately does not calculate a single quality score
+or infer interference.
+
 Or start the web console and select **Measure Wi-Fi radio**. The browser invokes a guarded JSON
 `POST`; a plain cross-site `GET` cannot start the helper. On non-macOS systems, when Wi-Fi is off,
 when the Swift toolchain is unavailable, or when CoreWLAN does not provide valid values, the adapter
