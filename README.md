@@ -92,7 +92,8 @@ The report counts outcomes for each service. `median_resolved_dns_ms` includes a
 ## Development status
 
 The automated suite covers the loopback probe, local HTTP boundary, assistant contract, and radio
-schema. The optional Gemini adapter is tested with a fake response but has not made a verified live
+schema. A macOS Actions job type-checks the Swift helper and exercises the unavailable-radio path;
+it does not supply real user radio evidence. The optional Gemini adapter is tested with a fake response but has not made a verified live
 call. The CoreWLAN adapter is tested through controlled fixtures outside macOS; compilation and real
 radio values on the author's Mac are **not yet verified**. The local web server is a lab interface,
 not a remotely deployed service.
