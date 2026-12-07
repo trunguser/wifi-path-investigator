@@ -1,3 +1,4 @@
+import http.client
 import json
 import os
 import socket
@@ -34,6 +35,20 @@ class WebAppTests(unittest.TestCase):
         except urllib.error.HTTPError as response:
             with response:
                 return response.code, response.read(), response.headers
+
+    def raw_post(self, path, body, headers):
+        connection = http.client.HTTPConnection(
+            "127.0.0.1", self.server.server_port, timeout=3
+        )
+        try:
+            connection.putrequest("POST", path, skip_host=True)
+            for name, value in headers:
+                connection.putheader(name, value)
+            connection.endheaders(body)
+            response = connection.getresponse()
+            return response.status, response.read()
+        finally:
+            connection.close()
 
     def test_static_page_and_security_headers(self):
         status, body, headers = self.request("/")
@@ -83,6 +98,61 @@ class WebAppTests(unittest.TestCase):
         payload = json.dumps({"local_port": 8765, "remote_port": 8766, "samples": 1, "host": "example.com"}).encode()
         status, _, _ = self.request("/api/runs", payload, {"Content-Type": "application/json"})
         self.assertEqual(status, 400)
+
+    def test_rejects_duplicate_request_headers(self):
+        body = b'{"local_port":8765,"remote_port":8766,"samples":1}'
+        base = [
+            ("Host", f"127.0.0.1:{self.server.server_port}"),
+            ("Content-Type", "application/json"),
+            ("Content-Length", str(len(body))),
+        ]
+        duplicates = {
+            "host": [("Host", f"127.0.0.1:{self.server.server_port}")],
+            "content-type": [("Content-Type", "application/json")],
+            "content-length": [("Content-Length", str(len(body)))],
+            "origin": [
+                ("Origin", f"http://127.0.0.1:{self.server.server_port}"),
+                ("Origin", f"http://127.0.0.1:{self.server.server_port}"),
+            ],
+        }
+        for name, extra in duplicates.items():
+            with self.subTest(header=name):
+                status, response = self.raw_post(
+                    "/api/runs", body, base + extra
+                )
+                self.assertEqual(status, 400)
+                self.assertEqual(
+                    json.loads(response)["error"],
+                    "Ambiguous request",
+                )
+
+    def test_rejects_transfer_encoding_with_content_length(self):
+        body = b'{"local_port":8765,"remote_port":8766,"samples":1}'
+        headers = [
+            ("Host", f"127.0.0.1:{self.server.server_port}"),
+            ("Content-Type", "application/json"),
+            ("Content-Length", str(len(body))),
+            ("Transfer-Encoding", "chunked"),
+        ]
+        status, response = self.raw_post("/api/runs", body, headers)
+        self.assertEqual(status, 400)
+        self.assertEqual(json.loads(response)["error"], "Ambiguous request")
+
+    def test_rejects_duplicate_json_keys_and_constants(self):
+        bodies = (
+            b'{"local_port":8765,"remote_port":8766,"samples":1,"samples":2}',
+            b'{"local_port":8765,"remote_port":8766,"samples":NaN}',
+            b'{"local_port":8765,"remote_port":8766,"samples":Infinity}',
+        )
+        for body in bodies:
+            with self.subTest(body=body):
+                status, response, _ = self.request(
+                    "/api/runs",
+                    body,
+                    {"Content-Type": "application/json"},
+                )
+                self.assertEqual(status, 400)
+                self.assertEqual(json.loads(response)["error"], "Invalid JSON")
 
     def test_rejects_cross_origin_and_non_json(self):
         payload = b'{"local_port":8765,"remote_port":8766,"samples":1}'
