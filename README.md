@@ -73,7 +73,10 @@ The series preserves every observation, counts unavailable samples separately, a
 available measurements with median, minimum, and maximum. It also reports the observed channel
 distribution. Observations use relative offsets rather than wall-clock timestamps to avoid adding
 unnecessary identifying metadata. The series deliberately does not calculate a single quality score
-or infer interference.
+or infer interference. For a series, the Swift helper is compiled once into an automatically removed
+temporary directory and the same executable is used for every observation. This avoids adding Swift
+compiler startup to each sampling interval. Neither the executable path nor the helper command is
+derived from browser or CLI input.
 
 Or start the web console and select **Measure Wi-Fi radio**. The browser invokes a guarded JSON
 `POST`; a plain cross-site `GET` cannot start the helper. On non-macOS systems, when Wi-Fi is off,
@@ -104,8 +107,9 @@ The report counts outcomes for each service. `median_resolved_dns_ms` includes a
 ## Development status
 
 The automated suite covers the loopback probe, local HTTP boundary, assistant contract, and radio
-schema. A macOS Actions job type-checks the Swift helper and exercises the unavailable-radio path;
-it does not supply real user radio evidence. The optional Gemini adapter is tested with a fake response but has not made a verified live
+schema. A macOS Actions job type-checks the Swift helper, exercises the one-shot unavailable-radio
+path, and runs a two-sample series through the compiled helper path. A hosted runner can establish
+that compilation and bounded execution work; it does not supply real user radio evidence. The optional Gemini adapter is tested with a fake response but has not made a verified live
 call. The CoreWLAN adapter is tested through controlled fixtures outside macOS; compilation and real
 radio values on the author's Mac are **not yet verified**. The local web server is a lab interface,
 not a remotely deployed service.
