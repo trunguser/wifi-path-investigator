@@ -5,7 +5,7 @@ import json
 import statistics
 import time
 
-from wifi_radio import collect_snapshot
+from wifi_radio import collect_snapshot, compiled_snapshot_collector
 
 
 MEASUREMENTS = ("rssi_dbm", "noise_dbm", "snr_db", "transmit_rate_mbps")
@@ -80,7 +80,8 @@ def main(argv=None):
     parser.add_argument("--interval", type=float, default=1.0, dest="interval_seconds")
     args = parser.parse_args(argv)
     try:
-        report = collect_series(args.samples, args.interval_seconds)
+        with compiled_snapshot_collector() as collector:
+            report = collect_series(args.samples, args.interval_seconds, collector=collector)
     except ValueError as error:
         parser.error(str(error))
     print(json.dumps(report, indent=2))

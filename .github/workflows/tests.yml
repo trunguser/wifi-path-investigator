@@ -45,3 +45,5 @@ jobs:
         run: python3 -m unittest discover -s tests -p 'test_wifi_radio.py' -v
       - name: Exercise unavailable radio path
         run: python3 wifi_radio.py
+      - name: Exercise compiled bounded series
+        run: python3 wifi_radio_series.py --samples 2 --interval 0

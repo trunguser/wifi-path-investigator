@@ -2,7 +2,7 @@ import json
 import subprocess
 import unittest
 
-from wifi_radio import collect_snapshot, validate_snapshot
+from wifi_radio import collect_snapshot, compiled_snapshot_collector, validate_snapshot
 
 
 def raw_snapshot(**changes):
@@ -77,6 +77,52 @@ class WifiRadioTests(unittest.TestCase):
         snapshot = collect_snapshot(runner=runner, system="Darwin")
         self.assertFalse(snapshot["available"])
         self.assertNotIn("stderr", snapshot)
+
+    def test_compiled_collector_compiles_once_for_multiple_snapshots(self):
+        commands = []
+
+        def runner(command, **options):
+            commands.append(command)
+            if command[:2] == ["xcrun", "swiftc"]:
+                self.assertEqual(options["timeout"], 30)
+                return Result()
+            self.assertEqual(options["timeout"], 20)
+            return Result(stdout=json.dumps(raw_snapshot()))
+
+        with compiled_snapshot_collector(runner=runner, system="Darwin") as collector:
+            first = collector()
+            second = collector()
+
+        self.assertTrue(first["available"])
+        self.assertTrue(second["available"])
+        self.assertEqual(sum(command[:2] == ["xcrun", "swiftc"] for command in commands), 1)
+        self.assertEqual(len(commands), 3)
+        self.assertEqual(commands[1], commands[2])
+
+    def test_compile_failure_keeps_every_snapshot_unavailable(self):
+        commands = []
+
+        def runner(command, **options):
+            commands.append(command)
+            return Result(returncode=1)
+
+        with compiled_snapshot_collector(runner=runner, system="Darwin") as collector:
+            first = collector()
+            second = collector()
+
+        self.assertFalse(first["available"])
+        self.assertFalse(second["available"])
+        self.assertIn("compiled", first["reason"])
+        self.assertEqual(len(commands), 1)
+
+    def test_non_macos_compiled_collector_never_invokes_runner(self):
+        def runner(command, **options):
+            self.fail("runner must not be called")
+
+        with compiled_snapshot_collector(runner=runner, system="Linux") as collector:
+            snapshot = collector()
+
+        self.assertFalse(snapshot["available"])
 
 
 if __name__ == "__main__":
