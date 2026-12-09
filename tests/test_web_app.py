@@ -157,6 +157,25 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(status, 400)
         self.assertEqual(json.loads(response)["error"], "Ambiguous request")
 
+    def test_rejects_non_decimal_content_length_syntax(self):
+        body = b'{"local_port":8765,"remote_port":8766,"samples":1}'
+        for value in (
+            f"+{len(body)}",
+            f"{len(body)},{len(body)}",
+            "0x40",
+            "1e2",
+            "0" * 11,
+        ):
+            with self.subTest(value=value):
+                headers = [
+                    ("Host", f"127.0.0.1:{self.server.server_port}"),
+                    ("Content-Type", "application/json"),
+                    ("Content-Length", value),
+                ]
+                status, response = self.raw_post("/api/runs", body, headers)
+                self.assertEqual(status, 400)
+                self.assertEqual(json.loads(response)["error"], "Invalid content length")
+
     def test_rejects_incomplete_request_body(self):
         body = b'{"local_port":8765}'
         request = (
