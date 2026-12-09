@@ -86,9 +86,10 @@ async function askAssistant(mode) {
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || "Assistant request failed");
     document.querySelector("#assistant-source").textContent = result.source;
-    document.querySelector("#assistant-step").textContent = result.title;
-    document.querySelector("#assistant-instruction").textContent = result.instruction;
-    document.querySelector("#assistant-evidence").textContent = `Evidence: ${result.evidence}. ${result.boundary}`;
+    document.querySelector("#assistant-summary").textContent = result.summary;
+    document.querySelector("#assistant-evidence").textContent = `Confidence: ${result.confidence}. Evidence: ${result.evidence_ids.join(", ")}. ${result.limitations.join(" ")}`;
+    document.querySelector("#assistant-step").textContent = result.action.title;
+    document.querySelector("#assistant-instruction").textContent = result.action.instruction;
     document.querySelector("#assistant-result").hidden = false;
     message.textContent = "Suggested next step is ready.";
   } catch (error) {

@@ -54,6 +54,7 @@ class WebAppTests(unittest.TestCase):
         status, body, headers = self.request("/")
         self.assertEqual(status, 200)
         self.assertIn(b"Loopback Lab", body)
+        self.assertIn(b'assistant-summary', body)
         self.assertEqual(headers["X-Frame-Options"], "DENY")
         self.assertEqual(headers["Cache-Control"], "no-store")
         self.assertIsNone(headers["Server"])
@@ -221,7 +222,10 @@ class WebAppTests(unittest.TestCase):
         request = json.dumps({"mode": "offline", "report": json.loads(body)}).encode()
         status, body, _ = self.request("/api/assistant", request, {"Content-Type": "application/json"})
         self.assertEqual(status, 200)
-        self.assertEqual(json.loads(body)["step_id"], "repeat_run")
+        result = json.loads(body)
+        self.assertEqual(result["next_action"], "repeat_run")
+        self.assertEqual(result["confidence"], "inconclusive")
+        self.assertEqual(result["evidence_ids"], ["remote.outcomes"])
 
     def test_unconfigured_gemini_does_not_call_provider(self):
         outcomes = {key: 0 for key in ("connected", "refused", "timeout", "dns_error", "connect_error")}

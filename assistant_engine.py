@@ -11,23 +11,35 @@ STEPS = {
         "title": "Verify the reference service",
         "instruction": "Confirm that the reference service is listening on the selected local port, then repeat the run.",
         "evidence": "local.outcomes",
+        "summary": "The reference service did not accept every connection in this run.",
+        "confidence": "observed",
     },
     "inspect_comparison": {
         "title": "Inspect the comparison service",
         "instruction": "Check whether a process is listening on the comparison port before interpreting a refusal as a network fault.",
         "evidence": "remote.outcomes",
+        "summary": "The comparison service refused at least one connection in this run.",
+        "confidence": "observed",
     },
     "repeat_run": {
         "title": "Repeat a controlled run",
         "instruction": "Repeat the test with both services known to be running, and compare outcome counts across runs.",
         "evidence": "remote.outcomes",
+        "summary": "This run does not establish whether the observed outcomes are stable across runs.",
+        "confidence": "inconclusive",
     },
     "measure_wifi": {
         "title": "Measure the Wi-Fi link separately",
         "instruction": "Collect Wi-Fi signal and link observations on the Mac before making any claim about radio quality.",
         "evidence": "scope",
+        "summary": "Loopback TCP outcomes do not observe Wi-Fi radio conditions.",
+        "confidence": "inconclusive",
     },
 }
+LIMITATIONS = (
+    "Loopback TCP evidence does not diagnose Wi-Fi quality.",
+    "The assistant selects a next check and does not execute it.",
+)
 
 
 def normalize_report(report):
@@ -63,7 +75,20 @@ def eligible_steps(report):
 def suggestion(report, step_id, source):
     if step_id not in eligible_steps(report):
         raise ValueError("The step does not match the evidence")
-    return {"source": source, "step_id": step_id, **STEPS[step_id], "boundary": "Suggestion only. Loopback measurements do not diagnose Wi-Fi."}
+    step = STEPS[step_id]
+    return {
+        "schema_version": 1,
+        "source": source,
+        "summary": step["summary"],
+        "confidence": step["confidence"],
+        "evidence_ids": [step["evidence"]],
+        "next_action": step_id,
+        "action": {
+            "title": step["title"],
+            "instruction": step["instruction"],
+        },
+        "limitations": list(LIMITATIONS),
+    }
 
 
 def offline_suggestion(raw_report):

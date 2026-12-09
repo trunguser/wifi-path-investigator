@@ -18,8 +18,22 @@ def report(local_connected=2, remote_refused=2):
 class AssistantEngineTests(unittest.TestCase):
     def test_offline_step_is_grounded(self):
         result = offline_suggestion(report())
-        self.assertEqual(result["step_id"], "inspect_comparison")
-        self.assertEqual(result["evidence"], "remote.outcomes")
+        self.assertEqual(result["next_action"], "inspect_comparison")
+        self.assertEqual(result["evidence_ids"], ["remote.outcomes"])
+        self.assertEqual(result["confidence"], "observed")
+        self.assertEqual(
+            set(result),
+            {
+                "schema_version",
+                "source",
+                "summary",
+                "confidence",
+                "evidence_ids",
+                "next_action",
+                "action",
+                "limitations",
+            },
+        )
 
     def test_untrusted_fields_do_not_reach_provider(self):
         def fake_transport(request):
@@ -30,12 +44,26 @@ class AssistantEngineTests(unittest.TestCase):
             return json.dumps({"status": "completed", "steps": [{"type": "model_output", "content": [{"type": "text", "text": '{"step_id":"inspect_comparison"}'}]}]}).encode()
 
         result = gemini_suggestion(report(), "test-only-key", fake_transport)
-        self.assertEqual(result["step_id"], "inspect_comparison")
+        self.assertEqual(result["next_action"], "inspect_comparison")
         self.assertIn("local rules", result["source"])
+
+    def test_inconclusive_step_cannot_claim_observed_confidence(self):
+        all_connected = report(local_connected=2, remote_refused=0)
+        result = offline_suggestion(all_connected)
+        self.assertEqual(result["next_action"], "repeat_run")
+        self.assertEqual(result["confidence"], "inconclusive")
+        self.assertTrue(result["limitations"])
 
     def test_unapproved_model_action_is_rejected(self):
         def fake_transport(request):
             return json.dumps({"status": "completed", "steps": [{"type": "model_output", "content": [{"type": "text", "text": '{"step_id":"change_router_password"}'}]}]}).encode()
+
+        with self.assertRaisesRegex(ValueError, "usable suggestion"):
+            gemini_suggestion(report(), "test-only-key", fake_transport)
+
+    def test_model_cannot_override_local_confidence(self):
+        def fake_transport(request):
+            return json.dumps({"status": "completed", "steps": [{"type": "model_output", "content": [{"type": "text", "text": '{"step_id":"inspect_comparison","confidence":"supported"}'}]}]}).encode()
 
         with self.assertRaisesRegex(ValueError, "usable suggestion"):
             gemini_suggestion(report(), "test-only-key", fake_transport)
