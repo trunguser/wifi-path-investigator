@@ -56,10 +56,28 @@ class WebAppTests(unittest.TestCase):
         self.assertIn(b"Loopback Lab", body)
         self.assertEqual(headers["X-Frame-Options"], "DENY")
         self.assertEqual(headers["Cache-Control"], "no-store")
+        self.assertIsNone(headers["Server"])
         for asset in ("/app.js", "/style.css"):
             asset_status, asset_body, _ = self.request(asset)
             self.assertEqual(asset_status, 200)
             self.assertTrue(asset_body)
+
+    def test_unsupported_method_uses_bounded_json_error(self):
+        connection = http.client.HTTPConnection(
+            "127.0.0.1", self.server.server_port, timeout=3
+        )
+        try:
+            connection.request("TRACE", "/api/runs")
+            response = connection.getresponse()
+            body = response.read()
+            self.assertEqual(response.status, 405)
+            self.assertEqual(response.headers["Allow"], "GET, POST")
+            self.assertEqual(response.headers["Content-Type"], "application/json; charset=utf-8")
+            self.assertEqual(response.headers["X-Frame-Options"], "DENY")
+            self.assertIsNone(response.headers["Server"])
+            self.assertEqual(json.loads(body), {"error": "Method not allowed"})
+        finally:
+            connection.close()
 
     def test_only_expected_assets(self):
         status, _, _ = self.request("/../path_probe.py")

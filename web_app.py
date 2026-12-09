@@ -59,7 +59,18 @@ def create_server(port=8787):
     radio_lock = threading.Lock()
 
     class Handler(BaseHTTPRequestHandler):
-        def respond(self, status, body, content_type="application/json; charset=utf-8"):
+        def send_response(self, code, message=None):
+            self.log_request(code)
+            self.send_response_only(code, message)
+            self.send_header("Date", self.date_time_string())
+
+        def respond(
+            self,
+            status,
+            body,
+            content_type="application/json; charset=utf-8",
+            extra_headers=None,
+        ):
             self.send_response(status)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(body)))
@@ -68,11 +79,22 @@ def create_server(port=8787):
             self.send_header("X-Frame-Options", "DENY")
             self.send_header("Referrer-Policy", "no-referrer")
             self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'")
+            for name, value in (extra_headers or {}).items():
+                self.send_header(name, value)
             self.end_headers()
             self.wfile.write(body)
 
         def error(self, status, message):
             self.respond(status, json.dumps({"error": message}).encode("utf-8"))
+
+        def send_error(self, code, message=None, explain=None):
+            if code == 501:
+                return self.respond(
+                    405,
+                    json.dumps({"error": "Method not allowed"}).encode("utf-8"),
+                    extra_headers={"Allow": "GET, POST"},
+                )
+            self.error(code if 400 <= code <= 599 else 500, "Invalid HTTP request")
 
         def request_headers(self, names):
             values = {}
