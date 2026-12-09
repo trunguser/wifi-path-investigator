@@ -104,6 +104,9 @@ The report counts outcomes for each service. `median_resolved_dns_ms` includes a
 - The local API rejects duplicate routing/body headers, transfer encoding, incomplete bodies,
   non-decimal or excessively long content lengths, duplicate JSON keys, and non-standard JSON
   constants instead of choosing an ambiguous interpretation.
+- JSON endpoints accept `application/json` with no media-type parameter or one `charset=utf-8`
+  parameter. Other charsets, duplicate parameters, and extension parameters are rejected before the
+  body is read.
 - Unsupported HTTP methods return the same bounded JSON error contract and security headers as API
   responses. The server omits the default Python HTTP implementation fingerprint.
 - No automatic router configuration or credential collection.

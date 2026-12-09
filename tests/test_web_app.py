@@ -218,6 +218,39 @@ class WebAppTests(unittest.TestCase):
         status, _, _ = self.request("/api/runs", payload, {"Content-Type": "text/plain"})
         self.assertEqual(status, 415)
 
+    def test_content_type_allows_only_utf8_json_contract(self):
+        invalid = (
+            "application/json; charset=utf-16",
+            "application/json; profile=diagnostic",
+            "application/json; charset=utf-8; charset=utf-8",
+            "application/json;",
+        )
+        for content_type in invalid:
+            with self.subTest(content_type=content_type):
+                status, body, _ = self.request(
+                    "/api/wifi/snapshot",
+                    b"{}",
+                    {"Content-Type": content_type},
+                )
+                self.assertEqual(status, 415)
+                self.assertEqual(json.loads(body)["error"], "Expected application/json")
+
+        snapshot = {
+            "schema_version": 1,
+            "available": False,
+            "reason": "test fixture",
+            "measurements": None,
+            "privacy": "No identifiers",
+        }
+        with patch("web_app.collect_snapshot", return_value=snapshot):
+            status, body, _ = self.request(
+                "/api/wifi/snapshot",
+                b"{}",
+                {"Content-Type": "Application/JSON; Charset=UTF-8"},
+            )
+        self.assertEqual(status, 200)
+        self.assertFalse(json.loads(body)["available"])
+
     def test_rejects_invalid_counts(self):
         payload = json.dumps({"local_port": 8765, "remote_port": 8766, "samples": 100}).encode()
         status, _, _ = self.request("/api/runs", payload, {"Content-Type": "application/json"})
