@@ -19,6 +19,10 @@ ASSETS = {
 }
 WEB_ROOT = Path(__file__).resolve().parent / "web"
 CONTENT_LENGTH_RE = re.compile(r"[0-9]{1,10}")
+JSON_CONTENT_TYPE_RE = re.compile(
+    r"application/json(?:[ \t]*;[ \t]*charset[ \t]*=[ \t]*utf-8)?",
+    re.IGNORECASE,
+)
 
 
 class InvalidJsonValue(ValueError):
@@ -50,6 +54,13 @@ def parse_content_length(value):
     if not isinstance(value, str) or CONTENT_LENGTH_RE.fullmatch(value) is None:
         raise ValueError("invalid content length")
     return int(value)
+
+
+def supported_json_content_type(value):
+    return (
+        isinstance(value, str)
+        and JSON_CONTENT_TYPE_RE.fullmatch(value.strip(" \t")) is not None
+    )
 
 
 def interpret_loopback(local, remote, samples):
@@ -146,7 +157,7 @@ def create_server(port=8787):
                 return self.error(403, "Request origin is not allowed")
             if self.path not in ("/api/runs", "/api/assistant", "/api/wifi/snapshot"):
                 return self.error(404, "Not found")
-            if (headers["Content-Type"] or "").split(";")[0].strip().lower() != "application/json":
+            if not supported_json_content_type(headers["Content-Type"]):
                 return self.error(415, "Expected application/json")
             if headers["Content-Length"] is None:
                 return self.error(400, "Missing content length")
