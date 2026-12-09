@@ -2,6 +2,7 @@ import argparse
 import errno
 import json
 import os
+import re
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -17,6 +18,7 @@ ASSETS = {
     "/style.css": ("style.css", "text/css; charset=utf-8"),
 }
 WEB_ROOT = Path(__file__).resolve().parent / "web"
+CONTENT_LENGTH_RE = re.compile(r"[0-9]{1,10}")
 
 
 class InvalidJsonValue(ValueError):
@@ -42,6 +44,12 @@ def strict_json_loads(value):
         object_pairs_hook=object_without_duplicate_keys,
         parse_constant=reject_json_constant,
     )
+
+
+def parse_content_length(value):
+    if not isinstance(value, str) or CONTENT_LENGTH_RE.fullmatch(value) is None:
+        raise ValueError("invalid content length")
+    return int(value)
 
 
 def interpret_loopback(local, remote, samples):
@@ -140,10 +148,12 @@ def create_server(port=8787):
                 return self.error(404, "Not found")
             if (headers["Content-Type"] or "").split(";")[0].strip().lower() != "application/json":
                 return self.error(415, "Expected application/json")
-            try:
-                length = int(headers["Content-Length"] or "")
-            except ValueError:
+            if headers["Content-Length"] is None:
                 return self.error(400, "Missing content length")
+            try:
+                length = parse_content_length(headers["Content-Length"])
+            except ValueError:
+                return self.error(400, "Invalid content length")
             if not 1 <= length <= (4096 if self.path == "/api/assistant" else 1024):
                 return self.error(413, "Request is too large or empty")
             body = self.rfile.read(length)
