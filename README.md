@@ -47,7 +47,12 @@ In the loopback example, `median_resolved_dns_ms` is time spent in address resol
 
 After a run, **Suggest with local rules** selects a next step without a model or network request. The app uses the observed outcome counts and links each suggestion to a report field. It never runs the proposed step.
 
-**Ask Gemini to choose** is optional. It requires a `GEMINI_API_KEY` in the server process environment and the user must check the disclosure box for each browser session before clicking. The backend sends only the lab scope, sample count, and five outcome counts per service to Google's Gemini API. It does not send ports, IP addresses, SSIDs, timing measurements, free-text assessment, or raw logs. It accepts only one step ID from a small allowlist and displays locally written instructions. A maximum of five Gemini requests is allowed per server process. There is no API key field in the browser and the key is never written to the repo. Do not commit `.env` or share terminal screenshots containing a key.
+Offline and Gemini-assisted selections return the same fixed response schema: local summary,
+`observed` or `inconclusive` confidence, evidence field IDs, one allowlisted next action, locally
+written action text, and explicit limitations. The UI presents the evidence and confidence before
+the recommended action.
+
+**Ask Gemini to choose** is optional. It requires a `GEMINI_API_KEY` in the server process environment and the user must check the disclosure box for each browser session before clicking. The backend sends only the lab scope, sample count, and five outcome counts per service to Google's Gemini API. It does not send ports, IP addresses, SSIDs, timing measurements, free-text assessment, or raw logs. It accepts only one step ID from a small allowlist; summary, confidence, evidence references, instructions, and limitations are generated locally. A maximum of five Gemini requests is allowed per server process. There is no API key field in the browser and the key is never written to the repo. Do not commit `.env` or share terminal screenshots containing a key.
 
 The Gemini integration uses the Interactions REST API and a server-side environment key. An integration test checks the request body and a fake model response; a **live Gemini call has not been verified**. Provider availability, limits, and pricing can change. Configuring a key and pressing the button can incur charges on the user's account. Running the app without a key keeps this feature disabled and costs nothing.
 
