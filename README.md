@@ -98,6 +98,8 @@ The report counts outcomes for each service. `median_resolved_dns_ms` includes a
 - The web server binds to `127.0.0.1`, restricts its probe target to loopback, caps request size and samples, and rejects cross-origin JSON requests. It serves only three allowlisted assets and does not persist reports.
 - The local API rejects duplicate routing/body headers, transfer encoding, incomplete bodies,
   duplicate JSON keys, and non-standard JSON constants instead of choosing an ambiguous interpretation.
+- Unsupported HTTP methods return the same bounded JSON error contract and security headers as API
+  responses. The server omits the default Python HTTP implementation fingerprint.
 - No automatic router configuration or credential collection.
 - AI receives only validated numeric outcome counts and cannot run commands or change network settings. An invalid model-selected step is rejected. The external request occurs only after the user opts in.
 - The CoreWLAN helper receives no target from the browser and emits a fixed JSON schema without network identifiers. Python rejects missing, inconsistent, or out-of-range values before returning a measurement.
