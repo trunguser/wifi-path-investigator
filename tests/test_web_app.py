@@ -294,7 +294,7 @@ class WebAppTests(unittest.TestCase):
             payload = json.dumps({"local_port": port, "remote_port": port, "samples": 1}).encode()
             status, body, _ = self.request("/api/runs", payload, {"Content-Type": "application/json"})
         self.assertEqual(status, 200)
-        request = json.dumps({"mode": "offline", "report": json.loads(body)}).encode()
+        request = json.dumps({"mode": "offline", "report": json.loads(body), "provider_consent": False}).encode()
         status, body, _ = self.request("/api/assistant", request, {"Content-Type": "application/json"})
         self.assertEqual(status, 200)
         result = json.loads(body)
@@ -306,7 +306,7 @@ class WebAppTests(unittest.TestCase):
         outcomes = {key: 0 for key in ("connected", "refused", "timeout", "dns_error", "connect_error")}
         outcomes["connected"] = 1
         report = {"scope": "loopback TCP services only", "samples_per_service": 1, "local": {"outcomes": outcomes}, "remote": {"outcomes": outcomes}}
-        request = json.dumps({"mode": "gemini", "report": report}).encode()
+        request = json.dumps({"mode": "gemini", "report": report, "provider_consent": True}).encode()
         status, _, _ = self.request("/api/assistant", request, {"Content-Type": "application/json"})
         self.assertEqual(status, 503)
 
@@ -320,6 +320,26 @@ class WebAppTests(unittest.TestCase):
         self.assertIn("already in use", result.stderr)
         self.assertIn("--port", result.stderr)
         self.assertNotIn("Traceback", result.stderr)
+
+    def test_gemini_requires_explicit_boolean_consent(self):
+        outcomes = {key: 0 for key in ("connected", "refused", "timeout", "dns_error", "connect_error")}
+        outcomes["connected"] = 1
+        report = {"scope": "loopback TCP services only", "samples_per_service": 1, "local": {"outcomes": outcomes}, "remote": {"outcomes": outcomes}}
+        calls_before = self.server.gemini_calls
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-only-secret"}), patch("web_app.gemini_suggestion") as provider:
+            for consent, expected_status in ((False, 403), (1, 400), ("true", 400), (None, 400)):
+                with self.subTest(consent=consent):
+                    request = json.dumps({"mode": "gemini", "report": report, "provider_consent": consent}).encode()
+                    status, _, _ = self.request("/api/assistant", request, {"Content-Type": "application/json"})
+                    self.assertEqual(status, expected_status)
+            missing = json.dumps({"mode": "gemini", "report": report}).encode()
+            status, _, _ = self.request("/api/assistant", missing, {"Content-Type": "application/json"})
+            self.assertEqual(status, 400)
+            offline = json.dumps({"mode": "offline", "report": report, "provider_consent": True}).encode()
+            status, _, _ = self.request("/api/assistant", offline, {"Content-Type": "application/json"})
+            self.assertEqual(status, 400)
+        provider.assert_not_called()
+        self.assertEqual(self.server.gemini_calls, calls_before)
 
     def test_wifi_snapshot_endpoint_excludes_identifiers(self):
         snapshot = {"schema_version": 1, "available": True, "reason": None, "measurements": {"rssi_dbm": -58, "noise_dbm": -92, "snr_db": 34, "channel": 44, "transmit_rate_mbps": 720.0}, "privacy": "No identifiers"}
@@ -338,7 +358,7 @@ class WebAppTests(unittest.TestCase):
         outcomes = {key: 0 for key in ("connected", "refused", "timeout", "dns_error", "connect_error")}
         outcomes["connected"] = 1
         report = {"scope": "loopback TCP services only", "samples_per_service": 1, "local": {"outcomes": outcomes}, "remote": {"outcomes": outcomes}}
-        request = json.dumps({"mode": "gemini", "report": report}).encode()
+        request = json.dumps({"mode": "gemini", "report": report, "provider_consent": True}).encode()
         with patch.dict(os.environ, {"GEMINI_API_KEY": "test-only-secret"}), patch("web_app.gemini_suggestion", side_effect=ValueError("test-only-secret")):
             status, body, _ = self.request("/api/assistant", request, {"Content-Type": "application/json"})
         self.assertEqual(status, 502)

@@ -218,8 +218,19 @@ def create_server(port=8787):
                 run_lock.release()
 
         def assist(self, payload, run_lock):
-            if not isinstance(payload, dict) or set(payload) != {"report", "mode"} or payload["mode"] not in ("offline", "gemini"):
-                return self.error(400, "Expected report and offline or gemini mode")
+            if (
+                not isinstance(payload, dict)
+                or set(payload) != {"report", "mode", "provider_consent"}
+                or payload["mode"] not in ("offline", "gemini")
+            ):
+                return self.error(400, "Expected report, mode and provider_consent")
+            consent = payload["provider_consent"]
+            if type(consent) is not bool:
+                return self.error(400, "provider_consent must be boolean")
+            if payload["mode"] == "offline" and consent:
+                return self.error(400, "Offline mode cannot request provider consent")
+            if payload["mode"] == "gemini" and not consent:
+                return self.error(403, "Provider consent is required")
             if not run_lock.acquire(blocking=False):
                 return self.error(429, "A run is already active")
             try:
