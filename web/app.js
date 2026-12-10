@@ -81,7 +81,11 @@ async function askAssistant(mode) {
     const response = await fetch("/api/assistant", {
       method: "POST",
       headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({mode, report: latestReport})
+      body: JSON.stringify({
+        mode,
+        report: latestReport,
+        provider_consent: mode === "gemini" && consent.checked
+      })
     });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || "Assistant request failed");
