@@ -10,7 +10,7 @@ import urllib.error
 import urllib.request
 from unittest.mock import patch
 
-from web_app import create_server
+from web_app import create_server, strict_json_loads
 
 
 class WebAppTests(unittest.TestCase):
@@ -210,6 +210,29 @@ class WebAppTests(unittest.TestCase):
                 )
                 self.assertEqual(status, 400)
                 self.assertEqual(json.loads(response)["error"], "Invalid JSON")
+
+    def test_json_body_must_be_strict_utf8(self):
+        invalid_bodies = (
+            b"\xff{}",
+            "{}".encode("utf-16"),
+            "{}".encode("utf-32"),
+            b"\xef\xbb\xbf{}",
+        )
+        with patch("web_app.collect_snapshot") as collector:
+            for body in invalid_bodies:
+                with self.subTest(body=body):
+                    status, response, _ = self.request(
+                        "/api/wifi/snapshot",
+                        body,
+                        {"Content-Type": "application/json; charset=utf-8"},
+                    )
+                    self.assertEqual(status, 400)
+                    self.assertEqual(json.loads(response)["error"], "Invalid JSON")
+        collector.assert_not_called()
+
+    def test_strict_json_accepts_utf8_unicode_text(self):
+        parsed = strict_json_loads('{"label":"café"}'.encode("utf-8"))
+        self.assertEqual(parsed, {"label": "café"})
 
     def test_rejects_cross_origin_and_non_json(self):
         payload = b'{"local_port":8765,"remote_port":8766,"samples":1}'

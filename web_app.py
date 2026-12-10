@@ -43,6 +43,10 @@ def reject_json_constant(_value):
 
 
 def strict_json_loads(value):
+    if isinstance(value, bytes):
+        value = value.decode("utf-8", errors="strict")
+    if not isinstance(value, str):
+        raise InvalidJsonValue("JSON input must be UTF-8 text")
     return json.loads(
         value,
         object_pairs_hook=object_without_duplicate_keys,

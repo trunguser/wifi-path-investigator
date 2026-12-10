@@ -107,6 +107,8 @@ The report counts outcomes for each service. `median_resolved_dns_ms` includes a
 - JSON endpoints accept `application/json` with no media-type parameter or one `charset=utf-8`
   parameter. Other charsets, duplicate parameters, and extension parameters are rejected before the
   body is read.
+- Request bodies are decoded as strict UTF-8 before JSON parsing. Invalid UTF-8, UTF-16/32 bodies,
+  and byte-order marks are rejected rather than relying on the JSON decoder's encoding detection.
 - Unsupported HTTP methods return the same bounded JSON error contract and security headers as API
   responses. The server omits the default Python HTTP implementation fingerprint.
 - No automatic router configuration or credential collection.
