@@ -29,6 +29,10 @@ class Result:
 
 
 class WifiRadioTests(unittest.TestCase):
+    @staticmethod
+    def decoding_failure(_command, **_options):
+        raise UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid start byte")
+
     def test_valid_snapshot_keeps_only_non_identifying_measurements(self):
         snapshot = validate_snapshot(raw_snapshot())
         self.assertTrue(snapshot["available"])
@@ -78,6 +82,12 @@ class WifiRadioTests(unittest.TestCase):
         self.assertFalse(snapshot["available"])
         self.assertNotIn("stderr", snapshot)
 
+    def test_helper_decode_failure_returns_unavailable(self):
+        snapshot = collect_snapshot(runner=self.decoding_failure, system="Darwin")
+
+        self.assertFalse(snapshot["available"])
+        self.assertIn("could not run", snapshot["reason"])
+
     def test_compiled_collector_compiles_once_for_multiple_snapshots(self):
         commands = []
 
@@ -114,6 +124,16 @@ class WifiRadioTests(unittest.TestCase):
         self.assertFalse(second["available"])
         self.assertIn("compiled", first["reason"])
         self.assertEqual(len(commands), 1)
+
+    def test_compile_decode_failure_keeps_collector_unavailable(self):
+        with compiled_snapshot_collector(
+            runner=self.decoding_failure,
+            system="Darwin",
+        ) as collector:
+            snapshot = collector()
+
+        self.assertFalse(snapshot["available"])
+        self.assertIn("compiled", snapshot["reason"])
 
     def test_non_macos_compiled_collector_never_invokes_runner(self):
         def runner(command, **options):
