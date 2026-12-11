@@ -86,7 +86,7 @@ def run_helper(command, execute, timeout):
             timeout=timeout,
             check=False,
         )
-    except (OSError, subprocess.TimeoutExpired):
+    except (OSError, subprocess.TimeoutExpired, UnicodeError):
         return unavailable("The macOS CoreWLAN helper could not run.")
     return decode_helper_result(result)
 
@@ -119,7 +119,7 @@ def compiled_snapshot_collector(runner=None, system=None):
                 timeout=30,
                 check=False,
             )
-        except (OSError, subprocess.TimeoutExpired):
+        except (OSError, subprocess.TimeoutExpired, UnicodeError):
             result = None
         if result is None or result.returncode != 0:
             yield lambda: unavailable("The macOS CoreWLAN helper could not be compiled.")

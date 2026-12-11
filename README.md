@@ -87,7 +87,8 @@ Or start the web console and select **Measure Wi-Fi radio**. The browser invokes
 `POST`; a plain cross-site `GET` cannot start the helper. On non-macOS systems, when Wi-Fi is off,
 when the Swift toolchain is unavailable, or when CoreWLAN does not provide valid values, the adapter
 returns `available: false` with no synthetic measurement. The helper command has a 20-second timeout
-and its stderr is not returned through the HTTP API.
+and malformed helper text, including decoding failures, is contained without returning stderr or a
+traceback through the HTTP API.
 
 The snapshot does not label a signal as good or bad. RSSI and noise are point-in-time observations; transmit rate is a negotiated link value rather than application throughput. A channel number alone does not demonstrate congestion or interference. Useful conclusions require repeated measurements under a stated condition and an independent connectivity or throughput experiment.
 
