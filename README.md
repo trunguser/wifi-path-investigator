@@ -112,7 +112,7 @@ The report counts outcomes for each service. `median_resolved_dns_ms` includes a
 - Unsupported HTTP methods return the same bounded JSON error contract and security headers as API
   responses. The server omits the default Python HTTP implementation fingerprint.
 - No automatic router configuration or credential collection.
-- AI receives only validated numeric outcome counts and cannot run commands or change network settings. An invalid model-selected step is rejected. The external request occurs only after the user opts in.
+- AI receives only validated numeric outcome counts and cannot run commands or change network settings. Provider envelopes and model selections must be unambiguous UTF-8 JSON; duplicate keys, non-standard constants, and invalid model-selected steps are rejected. The external request occurs only after the user opts in.
 - The CoreWLAN helper receives no target from the browser and emits a fixed JSON schema without network identifiers. Python rejects missing, inconsistent, or out-of-range values before returning a measurement.
 - DNS and TCP timing can include scheduling and host effects; they are observations, not diagnoses.
 - This first version is a connectivity path probe. Wi-Fi RSSI, noise, roaming and packet loss need separate, platform-specific measurements and their own tests before any Wi-Fi claim.
