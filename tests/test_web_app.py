@@ -211,6 +211,19 @@ class WebAppTests(unittest.TestCase):
                 self.assertEqual(status, 400)
                 self.assertEqual(json.loads(response)["error"], "Invalid JSON")
 
+    def test_rejects_excessive_json_nesting_before_collection(self):
+        body = ("[" * 65 + "0" + "]" * 65).encode()
+        with patch("web_app.collect_snapshot") as collector:
+            status, response, _ = self.request(
+                "/api/wifi/snapshot",
+                body,
+                {"Content-Type": "application/json"},
+            )
+
+        self.assertEqual(status, 400)
+        self.assertEqual(json.loads(response)["error"], "Invalid JSON")
+        collector.assert_not_called()
+
     def test_json_body_must_be_strict_utf8(self):
         invalid_bodies = (
             b"\xff{}",

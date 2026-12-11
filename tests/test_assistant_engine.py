@@ -74,6 +74,7 @@ class AssistantEngineTests(unittest.TestCase):
             b'{"status":"completed","steps":[{"type":"model_output","content":[{"type":"text","text":"{\\"step_id\\":\\"change_router_password\\",\\"step_id\\":\\"inspect_comparison\\"}"}]}]}',
             b'{"status":"completed","metadata":NaN,"steps":[{"type":"model_output","content":[{"type":"text","text":"{\\"step_id\\":\\"inspect_comparison\\"}"}]}]}',
             '{"status":"completed","steps":[{"type":"model_output","content":[{"type":"text","text":"{\\"step_id\\":\\"inspect_comparison\\"}"}]}]}'.encode("utf-16"),
+            ('{"status":"completed","metadata":' + "[" * 65 + "0" + "]" * 65 + ',"steps":[]}').encode(),
         )
         for response in responses:
             with self.subTest(response=response):
