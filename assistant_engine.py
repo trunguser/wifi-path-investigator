@@ -2,6 +2,8 @@ import json
 import urllib.error
 import urllib.request
 
+from strict_json import strict_json_loads
+
 
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/interactions"
 GEMINI_MODEL = "gemini-3.8-flash"
@@ -133,7 +135,7 @@ def gemini_suggestion(raw_report, api_key, transport=None):
             raw = transport(request)
         if len(raw) > 16384:
             raise ValueError("Model response is too large")
-        response = json.loads(raw)
+        response = strict_json_loads(raw)
         if not isinstance(response, dict) or response.get("status") != "completed":
             raise ValueError("Model response is incomplete")
         steps = response.get("steps")
@@ -148,7 +150,7 @@ def gemini_suggestion(raw_report, api_key, transport=None):
                     texts.append(part["text"])
         if len(texts) != 1:
             raise ValueError("Expected one model output")
-        selection = json.loads(texts[0])
+        selection = strict_json_loads(texts[0])
         if not isinstance(selection, dict) or set(selection) != {"step_id"}:
             raise ValueError("Unexpected model output")
         return suggestion(report, selection["step_id"], "Gemini selection; wording from local rules")

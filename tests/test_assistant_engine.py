@@ -68,6 +68,22 @@ class AssistantEngineTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "usable suggestion"):
             gemini_suggestion(report(), "test-only-key", fake_transport)
 
+    def test_ambiguous_provider_json_is_rejected(self):
+        responses = (
+            b'{"status":"failed","status":"completed","steps":[{"type":"model_output","content":[{"type":"text","text":"{\\"step_id\\":\\"inspect_comparison\\"}"}]}]}',
+            b'{"status":"completed","steps":[{"type":"model_output","content":[{"type":"text","text":"{\\"step_id\\":\\"change_router_password\\",\\"step_id\\":\\"inspect_comparison\\"}"}]}]}',
+            b'{"status":"completed","metadata":NaN,"steps":[{"type":"model_output","content":[{"type":"text","text":"{\\"step_id\\":\\"inspect_comparison\\"}"}]}]}',
+            '{"status":"completed","steps":[{"type":"model_output","content":[{"type":"text","text":"{\\"step_id\\":\\"inspect_comparison\\"}"}]}]}'.encode("utf-16"),
+        )
+        for response in responses:
+            with self.subTest(response=response):
+                with self.assertRaisesRegex(ValueError, "usable suggestion"):
+                    gemini_suggestion(
+                        report(),
+                        "test-only-key",
+                        lambda request, response=response: response,
+                    )
+
     def test_invalid_counts_are_rejected(self):
         invalid = report()
         invalid["local"]["outcomes"]["connected"] = 99
