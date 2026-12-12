@@ -110,6 +110,8 @@ The report counts outcomes for each service. `median_resolved_dns_ms` includes a
   body is read.
 - Request bodies are decoded as strict UTF-8 before JSON parsing. Invalid UTF-8, UTF-16/32 bodies,
   and byte-order marks are rejected rather than relying on the JSON decoder's encoding detection.
+- Request-body reads have one absolute deadline. Sending occasional bytes does not reset the budget
+  and cannot retain a server thread indefinitely.
 - Shared JSON decoding caps structural nesting at 64 levels for both local API input and provider
   output. Brackets inside strings do not count toward this limit.
 - Unsupported HTTP methods return the same bounded JSON error contract and security headers as API
