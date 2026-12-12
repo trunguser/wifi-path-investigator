@@ -143,7 +143,15 @@ def create_server(port=8787):
                 return self.error(400, "Invalid content length")
             if not 1 <= length <= (4096 if self.path == "/api/assistant" else 1024):
                 return self.error(413, "Request is too large or empty")
-            body = self.rfile.read(length)
+            previous_timeout = self.connection.gettimeout()
+            self.connection.settimeout(self.server.request_body_timeout)
+            try:
+                body = self.rfile.read(length)
+            except TimeoutError:
+                self.close_connection = True
+                return self.error(408, "Request body timed out")
+            finally:
+                self.connection.settimeout(previous_timeout)
             if len(body) != length:
                 return self.error(400, "Incomplete request body")
             try:
@@ -229,6 +237,7 @@ def create_server(port=8787):
 
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     server.gemini_calls = 0
+    server.request_body_timeout = 2.0
     return server
 
 
