@@ -8,7 +8,7 @@ import threading
 import unittest
 import urllib.error
 import urllib.request
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from web_app import create_server, strict_json_loads
 
@@ -62,6 +62,31 @@ class WebAppTests(unittest.TestCase):
             asset_status, asset_body, _ = self.request(asset)
             self.assertEqual(asset_status, 200)
             self.assertTrue(asset_body)
+
+    def test_client_disconnect_during_response_is_contained(self):
+        handler = object.__new__(self.server.RequestHandlerClass)
+        handler.send_response = Mock()
+        handler.send_header = Mock()
+
+        failures = (
+            (ConnectionResetError("headers disconnected"), None),
+            (None, BrokenPipeError("body disconnected")),
+        )
+        for header_error, body_error in failures:
+            with self.subTest(stage="headers" if header_error else "body"):
+                handler.close_connection = False
+                handler.end_headers = Mock(side_effect=header_error)
+                handler.wfile = Mock()
+                handler.wfile.write.side_effect = body_error
+
+                handler.respond(200, b"{}")
+
+                self.assertTrue(handler.close_connection)
+
+        handler.end_headers = Mock(side_effect=RuntimeError("implementation error"))
+        handler.wfile = Mock()
+        with self.assertRaisesRegex(RuntimeError, "implementation error"):
+            handler.respond(200, b"{}")
 
     def test_unsupported_method_uses_bounded_json_error(self):
         connection = http.client.HTTPConnection(

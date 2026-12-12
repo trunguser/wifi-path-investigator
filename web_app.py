@@ -94,8 +94,11 @@ def create_server(port=8787):
             self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'")
             for name, value in (extra_headers or {}).items():
                 self.send_header(name, value)
-            self.end_headers()
-            self.wfile.write(body)
+            try:
+                self.end_headers()
+                self.wfile.write(body)
+            except (ConnectionError, TimeoutError):
+                self.close_connection = True
 
         def error(self, status, message):
             self.respond(status, json.dumps({"error": message}).encode("utf-8"))
