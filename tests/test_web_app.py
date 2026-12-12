@@ -222,6 +222,46 @@ class WebAppTests(unittest.TestCase):
         self.assertIn(b" 408 ", status_line)
         self.assertEqual(json.loads(response_body)["error"], "Request body timed out")
 
+    def test_request_body_deadline_is_absolute_during_slow_progress(self):
+        request = (
+            f"POST /api/runs HTTP/1.1\r\n"
+            f"Host: 127.0.0.1:{self.server.server_port}\r\n"
+            "Content-Type: application/json\r\n"
+            "Content-Length: 64\r\n"
+            "Connection: close\r\n\r\n"
+        ).encode("ascii")
+        original_timeout = self.server.request_body_timeout
+        self.server.request_body_timeout = 0.1
+        stop_sending = threading.Event()
+        try:
+            with socket.create_connection(
+                ("127.0.0.1", self.server.server_port), timeout=0.5
+            ) as client:
+                client.sendall(request)
+
+                def send_slowly():
+                    while not stop_sending.wait(0.02):
+                        try:
+                            client.sendall(b" ")
+                        except OSError:
+                            return
+
+                sender = threading.Thread(target=send_slowly)
+                sender.start()
+                try:
+                    response = b""
+                    while chunk := client.recv(4096):
+                        response += chunk
+                finally:
+                    stop_sending.set()
+                    sender.join(timeout=1)
+        finally:
+            self.server.request_body_timeout = original_timeout
+
+        status_line, _, response_body = response.partition(b"\r\n\r\n")
+        self.assertIn(b" 408 ", status_line)
+        self.assertEqual(json.loads(response_body)["error"], "Request body timed out")
+
     def test_rejects_duplicate_json_keys_and_constants(self):
         bodies = (
             b'{"local_port":8765,"remote_port":8766,"samples":1,"samples":2}',

@@ -4,6 +4,7 @@ import json
 import os
 import re
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -37,6 +38,23 @@ def supported_json_content_type(value):
         isinstance(value, str)
         and JSON_CONTENT_TYPE_RE.fullmatch(value.strip(" \t")) is not None
     )
+
+
+def read_request_body(stream, connection, length, timeout):
+    deadline = time.monotonic() + timeout
+    chunks = []
+    remaining = length
+    while remaining:
+        time_left = deadline - time.monotonic()
+        if time_left <= 0:
+            raise TimeoutError("request body deadline expired")
+        connection.settimeout(time_left)
+        chunk = stream.read1(min(remaining, 4096))
+        if not chunk:
+            break
+        chunks.append(chunk)
+        remaining -= len(chunk)
+    return b"".join(chunks)
 
 
 def interpret_loopback(local, remote, samples):
@@ -144,14 +162,20 @@ def create_server(port=8787):
             if not 1 <= length <= (4096 if self.path == "/api/assistant" else 1024):
                 return self.error(413, "Request is too large or empty")
             previous_timeout = self.connection.gettimeout()
-            self.connection.settimeout(self.server.request_body_timeout)
             try:
-                body = self.rfile.read(length)
+                body = read_request_body(
+                    self.rfile,
+                    self.connection,
+                    length,
+                    self.server.request_body_timeout,
+                )
             except TimeoutError:
                 self.close_connection = True
-                return self.error(408, "Request body timed out")
+                body = None
             finally:
                 self.connection.settimeout(previous_timeout)
+            if body is None:
+                return self.error(408, "Request body timed out")
             if len(body) != length:
                 return self.error(400, "Incomplete request body")
             try:
