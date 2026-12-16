@@ -5,6 +5,8 @@ import tempfile
 from contextlib import contextmanager
 from pathlib import Path
 
+from strict_json import InvalidJsonValue, strict_json_loads
+
 
 SNAPSHOT_KEYS = {
     "schemaVersion",
@@ -72,8 +74,8 @@ def decode_helper_result(result):
     if result.returncode != 0:
         return unavailable("The macOS CoreWLAN helper did not return a measurement.")
     try:
-        return validate_snapshot(json.loads(result.stdout))
-    except (json.JSONDecodeError, ValueError):
+        return validate_snapshot(strict_json_loads(result.stdout))
+    except (UnicodeError, json.JSONDecodeError, InvalidJsonValue, ValueError):
         return unavailable("The macOS CoreWLAN helper returned an unsupported result.")
 
 
