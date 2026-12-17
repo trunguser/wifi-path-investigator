@@ -57,6 +57,31 @@ def read_request_body(stream, connection, length, timeout):
     return b"".join(chunks)
 
 
+class HeaderDeadlineReader:
+    def __init__(self, stream, connection, timeout):
+        self.stream = stream
+        self.connection = connection
+        self.deadline = time.monotonic() + timeout
+
+    def readline(self, limit=-1):
+        data = bytearray()
+        while limit < 0 or len(data) < limit:
+            remaining = self.deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError("request header deadline expired")
+            self.connection.settimeout(remaining)
+            character = self.stream.read(1)
+            if not character:
+                break
+            data.extend(character)
+            if character == b"\n":
+                break
+        return bytes(data)
+
+    def close(self):
+        self.stream.close()
+
+
 def interpret_loopback(local, remote, samples):
     if local["outcomes"]["connected"] < samples:
         return "The reference service did not accept every connection. Check that it is running and listening on the selected port."
@@ -74,7 +99,18 @@ def create_server(port=8787):
     class Handler(BaseHTTPRequestHandler):
         def setup(self):
             super().setup()
-            self.connection.settimeout(self.server.request_header_timeout)
+            self.rfile = HeaderDeadlineReader(
+                self.rfile,
+                self.connection,
+                self.server.request_header_timeout,
+            )
+
+        def parse_request(self):
+            try:
+                return super().parse_request()
+            finally:
+                self.rfile = self.rfile.stream
+                self.connection.settimeout(self.server.request_header_timeout)
 
         def send_response(self, code, message=None):
             self.log_request(code)
