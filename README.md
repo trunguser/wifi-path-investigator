@@ -115,7 +115,9 @@ The report counts outcomes for each service. `median_resolved_dns_ms` includes a
 - A client disconnect while response headers or body are being written closes that connection
   without escaping the request handler as an unhandled transport error.
 - Shared JSON decoding caps structural nesting at 64 levels for both local API input and provider
-  output. Brackets inside strings do not count toward this limit.
+  output. CoreWLAN helper output uses the same strict decoder, so duplicate keys, non-standard
+  constants, and excessive nesting cannot change the OS-adapter interpretation. Brackets inside
+  strings do not count toward the nesting limit.
 - Unsupported HTTP methods return the same bounded JSON error contract and security headers as API
   responses. The server omits the default Python HTTP implementation fingerprint.
 - No automatic router configuration or credential collection.

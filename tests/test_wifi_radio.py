@@ -2,7 +2,12 @@ import json
 import subprocess
 import unittest
 
-from wifi_radio import collect_snapshot, compiled_snapshot_collector, validate_snapshot
+from wifi_radio import (
+    collect_snapshot,
+    compiled_snapshot_collector,
+    decode_helper_result,
+    validate_snapshot,
+)
 
 
 def raw_snapshot(**changes):
@@ -87,6 +92,17 @@ class WifiRadioTests(unittest.TestCase):
 
         self.assertFalse(snapshot["available"])
         self.assertIn("could not run", snapshot["reason"])
+
+    def test_helper_rejects_duplicate_json_keys(self):
+        document = json.dumps(raw_snapshot()).replace(
+            '"schemaVersion": 1',
+            '"schemaVersion": 1, "schemaVersion": 1',
+        )
+
+        snapshot = decode_helper_result(Result(stdout=document))
+
+        self.assertFalse(snapshot["available"])
+        self.assertIn("unsupported result", snapshot["reason"])
 
     def test_compiled_collector_compiles_once_for_multiple_snapshots(self):
         commands = []
