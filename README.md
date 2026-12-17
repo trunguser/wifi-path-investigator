@@ -112,6 +112,8 @@ The report counts outcomes for each service. `median_resolved_dns_ms` includes a
   and byte-order marks are rejected rather than relying on the JSON decoder's encoding detection.
 - Request-body reads have one absolute deadline. Sending occasional bytes does not reset the budget
   and cannot retain a server thread indefinitely.
+- Request-line and header reads have a separate bounded timeout, so a client that never completes
+  its HTTP headers cannot retain a server thread before body validation begins.
 - A client disconnect while response headers or body are being written closes that connection
   without escaping the request handler as an unhandled transport error.
 - Shared JSON decoding caps structural nesting at 64 levels for both local API input and provider
