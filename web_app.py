@@ -25,6 +25,7 @@ JSON_CONTENT_TYPE_RE = re.compile(
     r"application/json(?:[ \t]*;[ \t]*charset[ \t]*=[ \t]*utf-8)?",
     re.IGNORECASE,
 )
+MAX_REQUEST_HEADER_BYTES = 16 * 1024
 
 
 def parse_content_length(value):
@@ -57,11 +58,21 @@ def read_request_body(stream, connection, length, timeout):
     return b"".join(chunks)
 
 
+class HeaderLimitExceeded(ValueError):
+    pass
+
+
 class HeaderDeadlineReader:
     def __init__(self, stream, connection, timeout):
         self.stream = stream
         self.connection = connection
         self.deadline = time.monotonic() + timeout
+        self.byte_limit = None
+        self.bytes_read = 0
+
+    def start_limit(self, byte_limit):
+        self.byte_limit = byte_limit
+        self.bytes_read = 0
 
     def readline(self, limit=-1):
         data = bytearray()
@@ -69,11 +80,14 @@ class HeaderDeadlineReader:
             remaining = self.deadline - time.monotonic()
             if remaining <= 0:
                 raise TimeoutError("request header deadline expired")
+            if self.byte_limit is not None and self.bytes_read >= self.byte_limit:
+                raise HeaderLimitExceeded("request headers exceed the byte limit")
             self.connection.settimeout(remaining)
             character = self.stream.read(1)
             if not character:
                 break
             data.extend(character)
+            self.bytes_read += 1
             if character == b"\n":
                 break
         return bytes(data)
@@ -106,10 +120,16 @@ def create_server(port=8787):
             )
 
         def parse_request(self):
+            reader = self.rfile
+            reader.start_limit(self.server.max_request_header_bytes)
             try:
                 return super().parse_request()
+            except HeaderLimitExceeded:
+                self.close_connection = True
+                self.send_error(431)
+                return False
             finally:
-                self.rfile = self.rfile.stream
+                self.rfile = reader.stream
                 self.connection.settimeout(self.server.request_header_timeout)
 
         def send_response(self, code, message=None):
@@ -304,6 +324,7 @@ def create_server(port=8787):
 
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     server.gemini_calls = 0
+    server.max_request_header_bytes = MAX_REQUEST_HEADER_BYTES
     server.request_header_timeout = 2.0
     server.request_body_timeout = 2.0
     return server

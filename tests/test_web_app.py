@@ -11,7 +11,7 @@ import urllib.error
 import urllib.request
 from unittest.mock import Mock, patch
 
-from web_app import create_server, strict_json_loads
+from web_app import MAX_REQUEST_HEADER_BYTES, create_server, strict_json_loads
 
 
 class WebAppTests(unittest.TestCase):
@@ -264,6 +264,25 @@ class WebAppTests(unittest.TestCase):
             self.server.request_header_timeout = previous_timeout
 
         self.assertEqual(received, b"")
+
+    def test_rejects_headers_over_the_total_byte_budget(self):
+        request = (
+            f"POST /api/runs HTTP/1.1\r\n"
+            f"Host: 127.0.0.1:{self.server.server_port}\r\n"
+            "X-Fill: "
+        ).encode("ascii") + b"a" * MAX_REQUEST_HEADER_BYTES + b"\r\n\r\n"
+        with socket.create_connection(
+            ("127.0.0.1", self.server.server_port), timeout=2
+        ) as client:
+            client.sendall(request)
+            response = b""
+            while chunk := client.recv(4096):
+                response += chunk
+
+        response_headers, _, response_body = response.partition(b"\r\n\r\n")
+        self.assertIn(b" 431 ", response_headers)
+        self.assertIn(b"X-Frame-Options: DENY", response_headers)
+        self.assertEqual(json.loads(response_body), {"error": "Invalid HTTP request"})
 
     def test_times_out_stalled_request_body(self):
         request = (

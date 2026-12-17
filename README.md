@@ -113,7 +113,8 @@ The report counts outcomes for each service. `median_resolved_dns_ms` includes a
 - Request-body reads have one absolute deadline. Sending occasional bytes does not reset the budget
   and cannot retain a server thread indefinitely.
 - Request-line and header reads have a separate absolute deadline. Sending occasional header bytes
-  does not reset the budget or retain a server thread before body validation begins.
+  does not reset the budget or retain a server thread before body validation begins. Header fields
+  also share a 16 KiB byte budget and are rejected with 431 before API dispatch when it is exceeded.
 - A client disconnect while response headers or body are being written closes that connection
   without escaping the request handler as an unhandled transport error.
 - Shared JSON decoding caps structural nesting at 64 levels for both local API input and provider
