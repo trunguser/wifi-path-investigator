@@ -72,6 +72,10 @@ def create_server(port=8787):
     radio_lock = threading.Lock()
 
     class Handler(BaseHTTPRequestHandler):
+        def setup(self):
+            super().setup()
+            self.connection.settimeout(self.server.request_header_timeout)
+
         def send_response(self, code, message=None):
             self.log_request(code)
             self.send_response_only(code, message)
@@ -264,6 +268,7 @@ def create_server(port=8787):
 
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     server.gemini_calls = 0
+    server.request_header_timeout = 2.0
     server.request_body_timeout = 2.0
     return server
 

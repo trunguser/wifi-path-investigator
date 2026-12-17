@@ -220,6 +220,26 @@ class WebAppTests(unittest.TestCase):
         self.assertIn(b" 400 ", status_line)
         self.assertEqual(json.loads(response_body)["error"], "Incomplete request body")
 
+    def test_times_out_incomplete_request_headers(self):
+        previous_timeout = self.server.request_header_timeout
+        self.server.request_header_timeout = 0.05
+        try:
+            with socket.create_connection(
+                ("127.0.0.1", self.server.server_port), timeout=1
+            ) as client:
+                client.settimeout(1)
+                client.sendall(
+                    b"POST /api/runs HTTP/1.1\r\nHost: 127.0.0.1"
+                )
+                try:
+                    received = client.recv(1)
+                except ConnectionResetError:
+                    received = b""
+        finally:
+            self.server.request_header_timeout = previous_timeout
+
+        self.assertEqual(received, b"")
+
     def test_times_out_stalled_request_body(self):
         request = (
             f"POST /api/runs HTTP/1.1\r\n"
