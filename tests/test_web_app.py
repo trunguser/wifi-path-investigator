@@ -5,6 +5,7 @@ import socket
 import subprocess
 import sys
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
@@ -231,6 +232,30 @@ class WebAppTests(unittest.TestCase):
                 client.sendall(
                     b"POST /api/runs HTTP/1.1\r\nHost: 127.0.0.1"
                 )
+                try:
+                    received = client.recv(1)
+                except ConnectionResetError:
+                    received = b""
+        finally:
+            self.server.request_header_timeout = previous_timeout
+
+        self.assertEqual(received, b"")
+
+    def test_header_deadline_is_absolute_during_slow_progress(self):
+        previous_timeout = self.server.request_header_timeout
+        self.server.request_header_timeout = 0.12
+        try:
+            with socket.create_connection(
+                ("127.0.0.1", self.server.server_port), timeout=1
+            ) as client:
+                client.settimeout(1)
+                client.sendall(b"POST /api/runs HTTP/1.1\r\n")
+                for character in b"Host: 12":
+                    try:
+                        client.sendall(bytes((character,)))
+                    except OSError:
+                        break
+                    time.sleep(0.03)
                 try:
                     received = client.recv(1)
                 except ConnectionResetError:
