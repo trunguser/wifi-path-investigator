@@ -3,6 +3,7 @@ import subprocess
 import unittest
 
 from wifi_radio import (
+    MAX_HELPER_OUTPUT_BYTES,
     collect_snapshot,
     compiled_snapshot_collector,
     decode_helper_result,
@@ -103,6 +104,16 @@ class WifiRadioTests(unittest.TestCase):
 
         self.assertFalse(snapshot["available"])
         self.assertIn("unsupported result", snapshot["reason"])
+
+    def test_helper_output_byte_limit_is_exact(self):
+        document = json.dumps(raw_snapshot())
+        padding = MAX_HELPER_OUTPUT_BYTES - len(document.encode("utf-8"))
+        accepted = decode_helper_result(Result(stdout=document + " " * padding))
+        rejected = decode_helper_result(Result(stdout=document + " " * (padding + 1)))
+
+        self.assertTrue(accepted["available"])
+        self.assertFalse(rejected["available"])
+        self.assertIn("unsupported result", rejected["reason"])
 
     def test_compiled_collector_compiles_once_for_multiple_snapshots(self):
         commands = []

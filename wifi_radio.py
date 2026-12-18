@@ -8,6 +8,9 @@ from pathlib import Path
 from strict_json import InvalidJsonValue, strict_json_loads
 
 
+MAX_HELPER_OUTPUT_BYTES = 8 * 1024
+
+
 SNAPSHOT_KEYS = {
     "schemaVersion",
     "platform",
@@ -74,6 +77,10 @@ def decode_helper_result(result):
     if result.returncode != 0:
         return unavailable("The macOS CoreWLAN helper did not return a measurement.")
     try:
+        if not isinstance(result.stdout, str):
+            raise ValueError("CoreWLAN output must be text")
+        if len(result.stdout.encode("utf-8", errors="strict")) > MAX_HELPER_OUTPUT_BYTES:
+            raise ValueError("CoreWLAN output exceeds the accepted size")
         return validate_snapshot(strict_json_loads(result.stdout))
     except (UnicodeError, json.JSONDecodeError, InvalidJsonValue, ValueError):
         return unavailable("The macOS CoreWLAN helper returned an unsupported result.")
