@@ -1,7 +1,13 @@
 import json
 import unittest
+from unittest.mock import Mock, patch
 
-from assistant_engine import gemini_suggestion, normalize_report, offline_suggestion
+from assistant_engine import (
+    RejectProviderRedirects,
+    gemini_suggestion,
+    normalize_report,
+    offline_suggestion,
+)
 
 
 def report(local_connected=2, remote_refused=2):
@@ -46,6 +52,50 @@ class AssistantEngineTests(unittest.TestCase):
         result = gemini_suggestion(report(), "test-only-key", fake_transport)
         self.assertEqual(result["next_action"], "inspect_comparison")
         self.assertIn("local rules", result["source"])
+
+    def test_default_provider_transport_rejects_redirects(self):
+        raw = json.dumps({
+            "status": "completed",
+            "steps": [{
+                "type": "model_output",
+                "content": [{
+                    "type": "text",
+                    "text": '{"step_id":"inspect_comparison"}',
+                }],
+            }],
+        }).encode()
+        response = Mock()
+        response.read.return_value = raw
+        response.__enter__ = Mock(return_value=response)
+        response.__exit__ = Mock(return_value=False)
+        opener = Mock()
+        opener.open.return_value = response
+
+        with patch(
+            "assistant_engine.urllib.request.build_opener",
+            return_value=opener,
+        ) as build:
+            result = gemini_suggestion(report(), "test-only-key")
+
+        self.assertIsInstance(build.call_args.args[0], RejectProviderRedirects)
+        request = opener.open.call_args.args[0]
+        self.assertEqual(request.get_header("X-goog-api-key"), "test-only-key")
+        self.assertEqual(opener.open.call_args.kwargs["timeout"], 8)
+        self.assertEqual(result["next_action"], "inspect_comparison")
+
+    def test_redirect_handler_does_not_create_a_follow_up_request(self):
+        handler = RejectProviderRedirects()
+
+        redirected = handler.redirect_request(
+            Mock(),
+            None,
+            302,
+            "Found",
+            {},
+            "https://redirect.invalid/collect",
+        )
+
+        self.assertIsNone(redirected)
 
     def test_inconclusive_step_cannot_claim_observed_confidence(self):
         all_connected = report(local_connected=2, remote_refused=0)

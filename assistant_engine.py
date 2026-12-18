@@ -44,6 +44,25 @@ LIMITATIONS = (
 )
 
 
+class RejectProviderRedirects(urllib.request.HTTPRedirectHandler):
+    def redirect_request(
+        self,
+        request,
+        file_pointer,
+        code,
+        message,
+        headers,
+        new_url,
+    ):
+        return None
+
+
+def read_provider_response(request):
+    opener = urllib.request.build_opener(RejectProviderRedirects())
+    with opener.open(request, timeout=8) as response:
+        return response.read(16385)
+
+
 def normalize_report(report):
     if not isinstance(report, dict) or report.get("scope") != "loopback TCP services only":
         raise ValueError("Expected a loopback report")
@@ -129,8 +148,7 @@ def gemini_suggestion(raw_report, api_key, transport=None):
     )
     try:
         if transport is None:
-            with urllib.request.urlopen(request, timeout=8) as response:
-                raw = response.read(16385)
+            raw = read_provider_response(request)
         else:
             raw = transport(request)
         if len(raw) > 16384:
