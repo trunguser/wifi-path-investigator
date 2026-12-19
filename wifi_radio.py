@@ -100,13 +100,36 @@ def run_helper(command, execute, timeout):
     return decode_helper_result(result)
 
 
+def run_bounded_helper(command, timeout):
+    try:
+        with tempfile.TemporaryFile() as output:
+            result = subprocess.run(
+                command,
+                stdout=output,
+                stderr=subprocess.DEVNULL,
+                timeout=timeout,
+                check=False,
+            )
+            if result.returncode != 0:
+                return unavailable("The macOS CoreWLAN helper did not return a measurement.")
+            if output.tell() > MAX_HELPER_OUTPUT_BYTES:
+                return unavailable("The macOS CoreWLAN helper returned an unsupported result.")
+            output.seek(0)
+            stdout = output.read().decode("utf-8", errors="strict")
+    except (OSError, subprocess.TimeoutExpired, UnicodeError):
+        return unavailable("The macOS CoreWLAN helper could not run.")
+    return decode_helper_result(subprocess.CompletedProcess(command, 0, stdout=stdout))
+
+
 def collect_snapshot(runner=None, system=None):
     current_system = system or platform.system()
     if current_system != "Darwin":
         return unavailable("Wi-Fi radio collection is supported only on macOS in this release.")
     script = Path(__file__).resolve().with_name("macos_wifi_snapshot.swift")
-    execute = runner or subprocess.run
-    return run_helper(["xcrun", "swift", str(script)], execute, 20)
+    command = ["xcrun", "swift", str(script)]
+    if runner is None:
+        return run_bounded_helper(command, 20)
+    return run_helper(command, runner, 20)
 
 
 @contextmanager
@@ -116,24 +139,36 @@ def compiled_snapshot_collector(runner=None, system=None):
         yield lambda: unavailable("Wi-Fi radio collection is supported only on macOS in this release.")
         return
 
-    execute = runner or subprocess.run
     script = Path(__file__).resolve().with_name("macos_wifi_snapshot.swift")
     with tempfile.TemporaryDirectory(prefix="wifi-radio-") as directory:
         executable = Path(directory) / "wifi_snapshot"
         try:
-            result = execute(
-                ["xcrun", "swiftc", str(script), "-o", str(executable)],
-                capture_output=True,
-                text=True,
-                timeout=30,
-                check=False,
-            )
+            command = ["xcrun", "swiftc", str(script), "-o", str(executable)]
+            if runner is None:
+                result = subprocess.run(
+                    command,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=30,
+                    check=False,
+                )
+            else:
+                result = runner(
+                    command,
+                    capture_output=True,
+                    text=True,
+                    timeout=30,
+                    check=False,
+                )
         except (OSError, subprocess.TimeoutExpired, UnicodeError):
             result = None
         if result is None or result.returncode != 0:
             yield lambda: unavailable("The macOS CoreWLAN helper could not be compiled.")
             return
-        yield lambda: run_helper([str(executable)], execute, 20)
+        if runner is None:
+            yield lambda: run_bounded_helper([str(executable)], 20)
+        else:
+            yield lambda: run_helper([str(executable)], runner, 20)
 
 
 def main():

@@ -1,6 +1,7 @@
 import json
 import subprocess
 import unittest
+from unittest.mock import patch
 
 from wifi_radio import (
     MAX_HELPER_OUTPUT_BYTES,
@@ -79,6 +80,31 @@ class WifiRadioTests(unittest.TestCase):
 
         snapshot = collect_snapshot(runner=runner, system="Darwin")
         self.assertEqual(snapshot["measurements"]["rssi_dbm"], -58)
+
+    def test_default_runner_uses_bounded_file_capture(self):
+        document = json.dumps(raw_snapshot()).encode("utf-8")
+
+        def execute(command, **options):
+            self.assertNotIn("capture_output", options)
+            self.assertIs(options["stderr"], subprocess.DEVNULL)
+            options["stdout"].write(document)
+            return subprocess.CompletedProcess(command, 0)
+
+        with patch("wifi_radio.subprocess.run", side_effect=execute):
+            snapshot = collect_snapshot(system="Darwin")
+
+        self.assertTrue(snapshot["available"])
+
+    def test_default_runner_does_not_load_oversized_output(self):
+        def execute(command, **options):
+            options["stdout"].write(b"x" * (MAX_HELPER_OUTPUT_BYTES + 1))
+            return subprocess.CompletedProcess(command, 0)
+
+        with patch("wifi_radio.subprocess.run", side_effect=execute):
+            snapshot = collect_snapshot(system="Darwin")
+
+        self.assertFalse(snapshot["available"])
+        self.assertIn("unsupported result", snapshot["reason"])
 
     def test_helper_failure_returns_unavailable_without_stderr(self):
         def runner(command, **options):
