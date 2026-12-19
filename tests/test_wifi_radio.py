@@ -114,11 +114,23 @@ class WifiRadioTests(unittest.TestCase):
         self.assertFalse(snapshot["available"])
         self.assertNotIn("stderr", snapshot)
 
-    def test_helper_decode_failure_returns_unavailable(self):
+    def test_helper_decode_failure_is_not_execution_failure(self):
         snapshot = collect_snapshot(runner=self.decoding_failure, system="Darwin")
 
         self.assertFalse(snapshot["available"])
-        self.assertIn("could not run", snapshot["reason"])
+        self.assertIn("unsupported result", snapshot["reason"])
+
+    def test_default_runner_invalid_utf8_is_unsupported_output(self):
+        def execute(command, **options):
+            options["stdout"].write(b"\xff")
+            return subprocess.CompletedProcess(command, 0)
+
+        with patch("wifi_radio.subprocess.run", side_effect=execute):
+            snapshot = collect_snapshot(system="Darwin")
+
+        self.assertFalse(snapshot["available"])
+        self.assertIn("unsupported result", snapshot["reason"])
+        self.assertNotIn("could not run", snapshot["reason"])
 
     def test_helper_rejects_duplicate_json_keys(self):
         document = json.dumps(raw_snapshot()).replace(
