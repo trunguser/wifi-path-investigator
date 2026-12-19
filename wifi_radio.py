@@ -95,7 +95,9 @@ def run_helper(command, execute, timeout):
             timeout=timeout,
             check=False,
         )
-    except (OSError, subprocess.TimeoutExpired, UnicodeError):
+    except UnicodeError:
+        return unavailable("The macOS CoreWLAN helper returned an unsupported result.")
+    except (OSError, subprocess.TimeoutExpired):
         return unavailable("The macOS CoreWLAN helper could not run.")
     return decode_helper_result(result)
 
@@ -116,7 +118,9 @@ def run_bounded_helper(command, timeout):
                 return unavailable("The macOS CoreWLAN helper returned an unsupported result.")
             output.seek(0)
             stdout = output.read().decode("utf-8", errors="strict")
-    except (OSError, subprocess.TimeoutExpired, UnicodeError):
+    except UnicodeError:
+        return unavailable("The macOS CoreWLAN helper returned an unsupported result.")
+    except (OSError, subprocess.TimeoutExpired):
         return unavailable("The macOS CoreWLAN helper could not run.")
     return decode_helper_result(subprocess.CompletedProcess(command, 0, stdout=stdout))
 
