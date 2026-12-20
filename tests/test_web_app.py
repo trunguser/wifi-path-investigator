@@ -547,6 +547,28 @@ class WebAppTests(unittest.TestCase):
         self.assertNotIn(b"private-marker", body)
         self.assertNotIn(b"ssid", body.lower())
 
+    def test_wifi_snapshot_endpoint_contains_collector_exception(self):
+        with patch("web_app.collect_snapshot", side_effect=RuntimeError("private-marker")):
+            status, body, _ = self.request(
+                "/api/wifi/snapshot", b"{}", {"Content-Type": "application/json"}
+            )
+        self.assertEqual(status, 503)
+        self.assertNotIn(b"private-marker", body)
+
+        snapshot = {
+            "schema_version": 1,
+            "available": False,
+            "reason_code": "measurements_unavailable",
+            "reason": "test fixture",
+            "measurements": None,
+            "privacy": PRIVACY_NOTICE,
+        }
+        with patch("web_app.collect_snapshot", return_value=snapshot):
+            next_status, _, _ = self.request(
+                "/api/wifi/snapshot", b"{}", {"Content-Type": "application/json"}
+            )
+        self.assertEqual(next_status, 200)
+
     def test_gemini_error_does_not_expose_key(self):
         outcomes = {key: 0 for key in ("connected", "refused", "timeout", "dns_error", "connect_error")}
         outcomes["connected"] = 1

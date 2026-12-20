@@ -253,7 +253,7 @@ def create_server(port=8787):
                 try:
                     try:
                         snapshot = validate_public_snapshot(collect_snapshot())
-                    except ValueError:
+                    except Exception:
                         return self.error(503, "Wi-Fi evidence is unavailable")
                     return self.respond(200, json.dumps(snapshot).encode("utf-8"))
                 finally:
