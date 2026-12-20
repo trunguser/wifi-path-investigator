@@ -6,6 +6,7 @@ from wifi_radio_series import collect_series
 def snapshot(rssi=-58, noise=-92, channel=44, rate=720.0):
     return {
         "available": True,
+        "reason_code": None,
         "reason": None,
         "measurements": {
             "rssi_dbm": rssi,
@@ -32,14 +33,15 @@ class WifiRadioSeriesTests(unittest.TestCase):
         self.assertNotIn("average", report["summaries"]["rssi_dbm"])
 
     def test_unavailable_observation_is_not_timing_or_radio_data(self):
-        values = iter((snapshot(), {"available": False, "reason": "unavailable", "measurements": None}))
+        values = iter((snapshot(), {"available": False, "reason_code": "helper_execution_failed", "reason": "unavailable", "measurements": None}))
         report = collect_series(2, 0, collector=lambda: next(values), sleeper=lambda _: None)
         self.assertEqual(report["available_count"], 1)
         self.assertEqual(report["unavailable_count"], 1)
+        self.assertEqual(report["observations"][1]["reason_code"], "helper_execution_failed")
         self.assertEqual(report["summaries"]["rssi_dbm"]["sample_count"], 1)
 
     def test_all_unavailable_series_has_no_synthetic_summary(self):
-        unavailable = {"available": False, "reason": "unavailable", "measurements": None}
+        unavailable = {"available": False, "reason_code": "measurements_unavailable", "reason": "unavailable", "measurements": None}
         report = collect_series(2, 0, collector=lambda: unavailable, sleeper=lambda _: None)
         self.assertEqual(report["available_count"], 0)
         self.assertEqual(report["channel_distribution"], {})

@@ -45,6 +45,7 @@ def collect_series(
             "sample_index": index,
             "elapsed_offset_seconds": round(monotonic() - started, 3),
             "available": snapshot["available"],
+            "reason_code": snapshot["reason_code"],
             "reason": snapshot["reason"],
             "measurements": snapshot["measurements"],
         })

@@ -8,6 +8,7 @@ from wifi_radio import (
     collect_snapshot,
     compiled_snapshot_collector,
     decode_helper_result,
+    unavailable,
     validate_snapshot,
 )
 
@@ -43,11 +44,16 @@ class WifiRadioTests(unittest.TestCase):
     def test_valid_snapshot_keeps_only_non_identifying_measurements(self):
         snapshot = validate_snapshot(raw_snapshot())
         self.assertTrue(snapshot["available"])
+        self.assertIsNone(snapshot["reason_code"])
         self.assertEqual(snapshot["measurements"]["snr_db"], 34)
         self.assertEqual(
             set(snapshot["measurements"]),
             {"rssi_dbm", "noise_dbm", "snr_db", "channel", "transmit_rate_mbps"},
         )
+
+    def test_unknown_unavailability_reason_code_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "Unsupported unavailability reason"):
+            unavailable("invented_state", "untrusted reason")
 
     def test_inconsistent_snr_is_rejected(self):
         with self.assertRaises(ValueError):
@@ -69,6 +75,7 @@ class WifiRadioTests(unittest.TestCase):
     def test_non_macos_is_explicitly_unsupported(self):
         snapshot = collect_snapshot(system="Linux")
         self.assertFalse(snapshot["available"])
+        self.assertEqual(snapshot["reason_code"], "unsupported_platform")
         self.assertIn("macOS", snapshot["reason"])
 
     def test_runner_receives_fixed_helper_command(self):
@@ -104,6 +111,7 @@ class WifiRadioTests(unittest.TestCase):
             snapshot = collect_snapshot(system="Darwin")
 
         self.assertFalse(snapshot["available"])
+        self.assertEqual(snapshot["reason_code"], "helper_invalid_output")
         self.assertIn("unsupported result", snapshot["reason"])
 
     def test_helper_failure_returns_unavailable_without_stderr(self):
@@ -112,6 +120,7 @@ class WifiRadioTests(unittest.TestCase):
 
         snapshot = collect_snapshot(runner=runner, system="Darwin")
         self.assertFalse(snapshot["available"])
+        self.assertEqual(snapshot["reason_code"], "helper_nonzero_exit")
         self.assertNotIn("stderr", snapshot)
 
     def test_helper_decode_failure_is_not_execution_failure(self):
@@ -187,6 +196,7 @@ class WifiRadioTests(unittest.TestCase):
 
         self.assertFalse(first["available"])
         self.assertFalse(second["available"])
+        self.assertEqual(first["reason_code"], "helper_compile_failed")
         self.assertIn("compiled", first["reason"])
         self.assertEqual(len(commands), 1)
 
