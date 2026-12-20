@@ -430,6 +430,7 @@ class WebAppTests(unittest.TestCase):
         snapshot = {
             "schema_version": 1,
             "available": False,
+            "reason_code": "measurements_unavailable",
             "reason": "test fixture",
             "measurements": None,
             "privacy": "No identifiers",
@@ -441,7 +442,9 @@ class WebAppTests(unittest.TestCase):
                 {"Content-Type": "Application/JSON; Charset=UTF-8"},
             )
         self.assertEqual(status, 200)
-        self.assertFalse(json.loads(body)["available"])
+        response = json.loads(body)
+        self.assertFalse(response["available"])
+        self.assertEqual(response["reason_code"], "measurements_unavailable")
 
     def test_rejects_invalid_counts(self):
         payload = json.dumps({"local_port": 8765, "remote_port": 8766, "samples": 100}).encode()
@@ -511,7 +514,7 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(self.server.gemini_calls, calls_before)
 
     def test_wifi_snapshot_endpoint_excludes_identifiers(self):
-        snapshot = {"schema_version": 1, "available": True, "reason": None, "measurements": {"rssi_dbm": -58, "noise_dbm": -92, "snr_db": 34, "channel": 44, "transmit_rate_mbps": 720.0}, "privacy": "No identifiers"}
+        snapshot = {"schema_version": 1, "available": True, "reason_code": None, "reason": None, "measurements": {"rssi_dbm": -58, "noise_dbm": -92, "snr_db": 34, "channel": 44, "transmit_rate_mbps": 720.0}, "privacy": "No identifiers"}
         with patch("web_app.collect_snapshot", return_value=snapshot):
             get_status, _, _ = self.request("/api/wifi/snapshot")
             status, body, _ = self.request(
@@ -520,6 +523,7 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(get_status, 404)
         self.assertEqual(status, 200)
         self.assertEqual(json.loads(body)["measurements"]["snr_db"], 34)
+        self.assertIsNone(json.loads(body)["reason_code"])
         self.assertNotIn(b"ssid", body.lower())
         self.assertNotIn(b"bssid", body.lower())
 
