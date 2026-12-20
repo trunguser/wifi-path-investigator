@@ -5,7 +5,11 @@ import json
 import statistics
 import time
 
-from wifi_radio import collect_snapshot, compiled_snapshot_collector
+from wifi_radio import (
+    collect_snapshot,
+    compiled_snapshot_collector,
+    validate_public_snapshot,
+)
 
 
 MEASUREMENTS = ("rssi_dbm", "noise_dbm", "snr_db", "transmit_rate_mbps")
@@ -40,7 +44,7 @@ def collect_series(
     observations = []
     started = monotonic()
     for index in range(1, samples + 1):
-        snapshot = collector()
+        snapshot = validate_public_snapshot(collector())
         observations.append({
             "sample_index": index,
             "elapsed_offset_seconds": round(monotonic() - started, 3),

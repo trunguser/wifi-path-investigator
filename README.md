@@ -132,6 +132,7 @@ The report counts outcomes for each service. `median_resolved_dns_ms` includes a
 - CoreWLAN execution failures are kept separate from output validation failures. A timeout or OS error means the helper could not run; invalid UTF-8, malformed JSON, or an unsupported schema means it ran but did not produce usable evidence.
 - Radio snapshots expose a bounded `reason_code` for automation while retaining the human-readable `reason`. Available evidence uses null; unavailable evidence distinguishes unsupported platform, missing measurements, helper exit, helper execution, compilation, and invalid output. Observation series preserve the code per sample instead of requiring callers to parse prose.
 - Before a radio snapshot crosses the local API boundary, its exact normalized schema, measurement invariants, privacy notice, reason code, and reason length are revalidated. Unexpected collector fields or contradictory states produce a generic 503 response rather than being serialized to the browser.
+- Bounded radio series apply the same normalized-snapshot validator before recording each sample. Schema drift or contradictory measurements stop analysis instead of entering median, minimum, maximum, or channel summaries as evidence.
 - DNS and TCP timing can include scheduling and host effects; they are observations, not diagnoses.
 - This first version is a connectivity path probe. Wi-Fi RSSI, noise, roaming and packet loss need separate, platform-specific measurements and their own tests before any Wi-Fi claim.
 
