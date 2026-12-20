@@ -11,7 +11,7 @@ from pathlib import Path
 from path_probe import probe, summarize
 from assistant_engine import gemini_suggestion, normalize_report, offline_suggestion
 from strict_json import InvalidJsonValue, strict_json_loads
-from wifi_radio import collect_snapshot
+from wifi_radio import collect_snapshot, validate_public_snapshot
 
 
 ASSETS = {
@@ -251,7 +251,11 @@ def create_server(port=8787):
                 if not radio_lock.acquire(blocking=False):
                     return self.error(429, "A Wi-Fi measurement is already active")
                 try:
-                    return self.respond(200, json.dumps(collect_snapshot()).encode("utf-8"))
+                    try:
+                        snapshot = validate_public_snapshot(collect_snapshot())
+                    except ValueError:
+                        return self.error(503, "Wi-Fi evidence is unavailable")
+                    return self.respond(200, json.dumps(snapshot).encode("utf-8"))
                 finally:
                     radio_lock.release()
             if self.path == "/api/assistant":

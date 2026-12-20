@@ -9,6 +9,7 @@ from strict_json import InvalidJsonValue, strict_json_loads
 
 
 MAX_HELPER_OUTPUT_BYTES = 8 * 1024
+PRIVACY_NOTICE = "SSID, BSSID, IP addresses and interface identifiers are not collected."
 UNAVAILABLE_REASON_CODES = {
     "helper_compile_failed",
     "helper_execution_failed",
@@ -30,6 +31,21 @@ SNAPSHOT_KEYS = {
     "channel",
     "transmitRateMbps",
 }
+PUBLIC_SNAPSHOT_KEYS = {
+    "schema_version",
+    "available",
+    "reason_code",
+    "reason",
+    "measurements",
+    "privacy",
+}
+PUBLIC_MEASUREMENT_KEYS = {
+    "rssi_dbm",
+    "noise_dbm",
+    "snr_db",
+    "channel",
+    "transmit_rate_mbps",
+}
 
 
 def unavailable(reason_code, reason):
@@ -41,7 +57,7 @@ def unavailable(reason_code, reason):
         "reason_code": reason_code,
         "reason": reason,
         "measurements": None,
-        "privacy": "SSID, BSSID, IP addresses and interface identifiers are not collected.",
+        "privacy": PRIVACY_NOTICE,
     }
 
 
@@ -84,7 +100,51 @@ def validate_snapshot(raw):
             "channel": raw["channel"],
             "transmit_rate_mbps": float(rate),
         },
-        "privacy": "SSID, BSSID, IP addresses and interface identifiers are not collected.",
+        "privacy": PRIVACY_NOTICE,
+    }
+
+
+def validate_public_snapshot(snapshot):
+    if not isinstance(snapshot, dict) or set(snapshot) != PUBLIC_SNAPSHOT_KEYS:
+        raise ValueError("Unexpected normalized radio schema")
+    if snapshot["schema_version"] != 1 or type(snapshot["available"]) is not bool:
+        raise ValueError("Invalid normalized radio state")
+    if snapshot["privacy"] != PRIVACY_NOTICE:
+        raise ValueError("Invalid radio privacy boundary")
+    if not snapshot["available"]:
+        if (
+            snapshot["reason_code"] not in UNAVAILABLE_REASON_CODES
+            or not isinstance(snapshot["reason"], str)
+            or not 1 <= len(snapshot["reason"]) <= 200
+            or snapshot["measurements"] is not None
+        ):
+            raise ValueError("Invalid unavailable radio state")
+        return {key: snapshot[key] for key in PUBLIC_SNAPSHOT_KEYS}
+    measurements = snapshot["measurements"]
+    if (
+        snapshot["reason_code"] is not None
+        or snapshot["reason"] is not None
+        or not isinstance(measurements, dict)
+        or set(measurements) != PUBLIC_MEASUREMENT_KEYS
+    ):
+        raise ValueError("Invalid available radio state")
+    integer_fields = ("rssi_dbm", "noise_dbm", "snr_db", "channel")
+    if any(type(measurements[field]) is not int for field in integer_fields):
+        raise ValueError("Invalid normalized radio measurement")
+    rate = measurements["transmit_rate_mbps"]
+    if (
+        not -120 <= measurements["rssi_dbm"] <= -1
+        or not -120 <= measurements["noise_dbm"] <= -1
+        or measurements["snr_db"]
+        != measurements["rssi_dbm"] - measurements["noise_dbm"]
+        or not 1 <= measurements["channel"] <= 233
+        or type(rate) not in (int, float)
+        or not 0 <= rate <= 100000
+    ):
+        raise ValueError("Invalid normalized radio measurement")
+    return {
+        **{key: snapshot[key] for key in PUBLIC_SNAPSHOT_KEYS if key != "measurements"},
+        "measurements": {key: measurements[key] for key in PUBLIC_MEASUREMENT_KEYS},
     }
 
 

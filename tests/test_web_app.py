@@ -12,6 +12,7 @@ import urllib.request
 from unittest.mock import Mock, patch
 
 from web_app import MAX_REQUEST_HEADER_BYTES, create_server, strict_json_loads
+from wifi_radio import PRIVACY_NOTICE
 
 
 class WebAppTests(unittest.TestCase):
@@ -433,7 +434,7 @@ class WebAppTests(unittest.TestCase):
             "reason_code": "measurements_unavailable",
             "reason": "test fixture",
             "measurements": None,
-            "privacy": "No identifiers",
+            "privacy": PRIVACY_NOTICE,
         }
         with patch("web_app.collect_snapshot", return_value=snapshot):
             status, body, _ = self.request(
@@ -514,7 +515,7 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(self.server.gemini_calls, calls_before)
 
     def test_wifi_snapshot_endpoint_excludes_identifiers(self):
-        snapshot = {"schema_version": 1, "available": True, "reason_code": None, "reason": None, "measurements": {"rssi_dbm": -58, "noise_dbm": -92, "snr_db": 34, "channel": 44, "transmit_rate_mbps": 720.0}, "privacy": "No identifiers"}
+        snapshot = {"schema_version": 1, "available": True, "reason_code": None, "reason": None, "measurements": {"rssi_dbm": -58, "noise_dbm": -92, "snr_db": 34, "channel": 44, "transmit_rate_mbps": 720.0}, "privacy": PRIVACY_NOTICE}
         with patch("web_app.collect_snapshot", return_value=snapshot):
             get_status, _, _ = self.request("/api/wifi/snapshot")
             status, body, _ = self.request(
@@ -522,10 +523,29 @@ class WebAppTests(unittest.TestCase):
             )
         self.assertEqual(get_status, 404)
         self.assertEqual(status, 200)
-        self.assertEqual(json.loads(body)["measurements"]["snr_db"], 34)
-        self.assertIsNone(json.loads(body)["reason_code"])
+        response = json.loads(body)
+        self.assertEqual(response["measurements"]["snr_db"], 34)
+        self.assertIsNone(response["reason_code"])
+        self.assertNotIn("ssid", response)
+        self.assertNotIn("bssid", response)
+
+    def test_wifi_snapshot_endpoint_rejects_collector_schema_drift(self):
+        snapshot = {
+            "schema_version": 1,
+            "available": False,
+            "reason_code": "measurements_unavailable",
+            "reason": "private-marker",
+            "measurements": None,
+            "privacy": PRIVACY_NOTICE,
+            "ssid": "private-marker",
+        }
+        with patch("web_app.collect_snapshot", return_value=snapshot):
+            status, body, _ = self.request(
+                "/api/wifi/snapshot", b"{}", {"Content-Type": "application/json"}
+            )
+        self.assertEqual(status, 503)
+        self.assertNotIn(b"private-marker", body)
         self.assertNotIn(b"ssid", body.lower())
-        self.assertNotIn(b"bssid", body.lower())
 
     def test_gemini_error_does_not_expose_key(self):
         outcomes = {key: 0 for key in ("connected", "refused", "timeout", "dns_error", "connect_error")}
