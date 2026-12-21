@@ -53,6 +53,28 @@ class WifiRadioSeriesTests(unittest.TestCase):
             {"sample_count": 0, "median": None, "minimum": None, "maximum": None},
         )
 
+    def test_collector_exception_is_an_unavailable_observation(self):
+        calls = 0
+
+        def collector():
+            nonlocal calls
+            calls += 1
+            if calls == 2:
+                raise RuntimeError("private-marker")
+            return snapshot(rssi=-50 - calls)
+
+        report = collect_series(3, 0, collector=collector, sleeper=lambda _: None)
+
+        self.assertEqual(report["sample_count"], 3)
+        self.assertEqual(report["available_count"], 2)
+        self.assertEqual(report["unavailable_count"], 1)
+        self.assertEqual(
+            report["observations"][1]["reason_code"],
+            "collector_internal_failure",
+        )
+        self.assertNotIn("private-marker", str(report))
+        self.assertEqual(report["summaries"]["rssi_dbm"]["sample_count"], 2)
+
     def test_waits_only_between_samples(self):
         waits = []
         collect_series(3, 1.5, collector=snapshot, sleeper=waits.append)
