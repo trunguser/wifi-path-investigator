@@ -268,23 +268,27 @@ def create_server(port=8787):
             if not run_lock.acquire(blocking=False):
                 return self.error(429, "A run is already active")
             try:
-                local_samples = []
-                remote_samples = []
-                for _ in range(samples):
-                    local_samples.append(probe("127.0.0.1", local_port, 0.5))
-                    remote_samples.append(probe("127.0.0.1", remote_port, 0.5))
-                local = summarize(local_samples)
-                remote = summarize(remote_samples)
-                result = {
-                    "schema_version": 1,
-                    "scope": "loopback TCP services only",
-                    "samples_per_service": samples,
-                    "local": local,
-                    "remote": remote,
-                    "assessment": interpret_loopback(local, remote, samples),
-                    "limitation": "This run cannot measure or diagnose Wi-Fi radio quality.",
-                }
-                self.respond(200, json.dumps(result).encode("utf-8"))
+                try:
+                    local_samples = []
+                    remote_samples = []
+                    for _ in range(samples):
+                        local_samples.append(probe("127.0.0.1", local_port, 0.5))
+                        remote_samples.append(probe("127.0.0.1", remote_port, 0.5))
+                    local = summarize(local_samples)
+                    remote = summarize(remote_samples)
+                    result = {
+                        "schema_version": 1,
+                        "scope": "loopback TCP services only",
+                        "samples_per_service": samples,
+                        "local": local,
+                        "remote": remote,
+                        "assessment": interpret_loopback(local, remote, samples),
+                        "limitation": "This run cannot measure or diagnose Wi-Fi radio quality.",
+                    }
+                    body = json.dumps(result).encode("utf-8")
+                except Exception:
+                    return self.error(503, "Diagnostic evidence is unavailable")
+                return self.respond(200, body)
             finally:
                 run_lock.release()
 
