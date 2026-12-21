@@ -8,6 +8,7 @@ import time
 from wifi_radio import (
     collect_snapshot,
     compiled_snapshot_collector,
+    unavailable,
     validate_public_snapshot,
 )
 
@@ -44,7 +45,12 @@ def collect_series(
     observations = []
     started = monotonic()
     for index in range(1, samples + 1):
-        snapshot = validate_public_snapshot(collector())
+        try:
+            collected = collector()
+        except Exception:
+            snapshot = unavailable("collector_internal_failure")
+        else:
+            snapshot = validate_public_snapshot(collected)
         observations.append({
             "sample_index": index,
             "elapsed_offset_seconds": round(monotonic() - started, 3),

@@ -86,6 +86,11 @@ temporary directory and the same executable is used for every observation. This 
 compiler startup to each sampling interval. Neither the executable path nor the helper command is
 derived from browser or CLI input.
 
+An unexpected ordinary collector exception affects only that series observation. It becomes the
+canonical `collector_internal_failure` unavailable state, its original message is not retained, and
+the remaining bounded observations continue. Unavailable observations never enter radio summaries;
+schema drift still stops analysis rather than being normalized into evidence.
+
 Or start the web console and select **Measure Wi-Fi radio**. The browser invokes a guarded JSON
 `POST`; a plain cross-site `GET` cannot start the helper. On non-macOS systems, when Wi-Fi is off,
 when the Swift toolchain is unavailable, or when CoreWLAN does not provide valid values, the adapter
@@ -134,6 +139,7 @@ The report counts outcomes for each service. `median_resolved_dns_ms` includes a
 - Before a radio snapshot crosses the local API boundary, its exact normalized schema, measurement invariants, privacy notice, reason code, and reason length are revalidated. Unexpected collector fields or contradictory states produce a generic 503 response rather than being serialized to the browser.
 - An unexpected collector exception at that boundary also produces the same generic 503 response, never the raw exception message. It establishes only that radio evidence is unavailable; it is not evidence of a Wi-Fi or wider network failure.
 - Bounded radio series apply the same normalized-snapshot validator before recording each sample. Schema drift or contradictory measurements stop analysis instead of entering median, minimum, maximum, or channel summaries as evidence.
+- A bounded series contains an ordinary collector exception as one canonical unavailable observation and continues its remaining samples. The exception text is discarded, and that observation contributes no radio measurement or timing statistic.
 - DNS and TCP timing can include scheduling and host effects; they are observations, not diagnoses.
 - This first version is a connectivity path probe. Wi-Fi RSSI, noise, roaming and packet loss need separate, platform-specific measurements and their own tests before any Wi-Fi claim.
 
