@@ -60,6 +60,8 @@ class RejectProviderRedirects(urllib.request.HTTPRedirectHandler):
 def read_provider_response(request):
     opener = urllib.request.build_opener(RejectProviderRedirects())
     with opener.open(request, timeout=8) as response:
+        if response.headers.get_content_type() != "application/json":
+            raise ValueError("Provider response must be JSON")
         return response.read(16385)
 
 

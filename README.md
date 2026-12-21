@@ -56,6 +56,8 @@ the recommended action.
 
 The provider adapter rejects HTTP redirects. The configured API key is sent only to the fixed Gemini
 endpoint and is not forwarded by an automatically constructed follow-up request to another URL.
+The default transport also requires an `application/json` response before the bounded body is parsed;
+an HTML or text response containing JSON-like content is not treated as model output.
 
 The Gemini integration uses the Interactions REST API and a server-side environment key. An integration test checks the request body and a fake model response; a **live Gemini call has not been verified**. Provider availability, limits, and pricing can change. Configuring a key and pressing the button can incur charges on the user's account. Running the app without a key keeps this feature disabled and costs nothing.
 
