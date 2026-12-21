@@ -11,6 +11,7 @@ from strict_json import InvalidJsonValue, strict_json_loads
 MAX_HELPER_OUTPUT_BYTES = 8 * 1024
 PRIVACY_NOTICE = "SSID, BSSID, IP addresses and interface identifiers are not collected."
 UNAVAILABLE_REASONS = {
+    "collector_internal_failure": "Wi-Fi radio collection failed before producing usable evidence.",
     "helper_compile_failed": "The macOS CoreWLAN helper could not be compiled.",
     "helper_execution_failed": "The macOS CoreWLAN helper could not run.",
     "helper_invalid_output": "The macOS CoreWLAN helper returned an unsupported result.",
@@ -246,8 +247,18 @@ def compiled_snapshot_collector(runner=None, system=None):
             yield lambda: run_helper([str(executable)], runner, 20)
 
 
-def main():
-    print(json.dumps(collect_snapshot(), indent=2))
+def main(collector=None):
+    source = collector or collect_snapshot
+    try:
+        snapshot = source()
+    except Exception:
+        snapshot = unavailable("collector_internal_failure")
+    else:
+        try:
+            snapshot = validate_public_snapshot(snapshot)
+        except ValueError:
+            snapshot = unavailable("helper_invalid_output")
+    print(json.dumps(snapshot, indent=2))
 
 
 if __name__ == "__main__":

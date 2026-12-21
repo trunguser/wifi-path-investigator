@@ -1,6 +1,8 @@
+import io
 import json
 import subprocess
 import unittest
+from contextlib import redirect_stdout
 from unittest.mock import patch
 
 from wifi_radio import (
@@ -8,6 +10,7 @@ from wifi_radio import (
     collect_snapshot,
     compiled_snapshot_collector,
     decode_helper_result,
+    main,
     unavailable,
     validate_public_snapshot,
     validate_snapshot,
@@ -62,6 +65,30 @@ class WifiRadioTests(unittest.TestCase):
         snapshot["reason"] = "private-marker"
         with self.assertRaises(ValueError):
             validate_public_snapshot(snapshot)
+
+    def test_cli_rejects_collector_schema_drift(self):
+        snapshot = {**unavailable("measurements_unavailable"), "ssid": "private-marker"}
+        output = io.StringIO()
+
+        with redirect_stdout(output):
+            main(collector=lambda: snapshot)
+
+        report = json.loads(output.getvalue())
+        self.assertEqual(report["reason_code"], "helper_invalid_output")
+        self.assertNotIn("private-marker", output.getvalue())
+
+    def test_cli_contains_unexpected_collector_exception(self):
+        output = io.StringIO()
+
+        def fail():
+            raise RuntimeError("private-marker")
+
+        with redirect_stdout(output):
+            main(collector=fail)
+
+        report = json.loads(output.getvalue())
+        self.assertEqual(report["reason_code"], "collector_internal_failure")
+        self.assertNotIn("private-marker", output.getvalue())
 
     def test_inconsistent_snr_is_rejected(self):
         with self.assertRaises(ValueError):
