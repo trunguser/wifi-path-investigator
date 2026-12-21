@@ -9,6 +9,7 @@ from wifi_radio import (
     compiled_snapshot_collector,
     decode_helper_result,
     unavailable,
+    validate_public_snapshot,
     validate_snapshot,
 )
 
@@ -53,7 +54,14 @@ class WifiRadioTests(unittest.TestCase):
 
     def test_unknown_unavailability_reason_code_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "Unsupported unavailability reason"):
-            unavailable("invented_state", "untrusted reason")
+            unavailable("invented_state")
+
+    def test_unavailable_reason_is_canonical_for_its_code(self):
+        snapshot = unavailable("helper_execution_failed")
+
+        snapshot["reason"] = "private-marker"
+        with self.assertRaises(ValueError):
+            validate_public_snapshot(snapshot)
 
     def test_inconsistent_snr_is_rejected(self):
         with self.assertRaises(ValueError):

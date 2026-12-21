@@ -12,7 +12,7 @@ import urllib.request
 from unittest.mock import Mock, patch
 
 from web_app import MAX_REQUEST_HEADER_BYTES, create_server, strict_json_loads
-from wifi_radio import PRIVACY_NOTICE
+from wifi_radio import PRIVACY_NOTICE, unavailable
 
 
 class WebAppTests(unittest.TestCase):
@@ -428,14 +428,7 @@ class WebAppTests(unittest.TestCase):
                 self.assertEqual(status, 415)
                 self.assertEqual(json.loads(body)["error"], "Expected application/json")
 
-        snapshot = {
-            "schema_version": 1,
-            "available": False,
-            "reason_code": "measurements_unavailable",
-            "reason": "test fixture",
-            "measurements": None,
-            "privacy": PRIVACY_NOTICE,
-        }
+        snapshot = unavailable("measurements_unavailable")
         with patch("web_app.collect_snapshot", return_value=snapshot):
             status, body, _ = self.request(
                 "/api/wifi/snapshot",
@@ -530,15 +523,7 @@ class WebAppTests(unittest.TestCase):
         self.assertNotIn("bssid", response)
 
     def test_wifi_snapshot_endpoint_rejects_collector_schema_drift(self):
-        snapshot = {
-            "schema_version": 1,
-            "available": False,
-            "reason_code": "measurements_unavailable",
-            "reason": "private-marker",
-            "measurements": None,
-            "privacy": PRIVACY_NOTICE,
-            "ssid": "private-marker",
-        }
+        snapshot = {**unavailable("measurements_unavailable"), "ssid": "private-marker"}
         with patch("web_app.collect_snapshot", return_value=snapshot):
             status, body, _ = self.request(
                 "/api/wifi/snapshot", b"{}", {"Content-Type": "application/json"}
@@ -546,6 +531,17 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(status, 503)
         self.assertNotIn(b"private-marker", body)
         self.assertNotIn(b"ssid", body.lower())
+
+    def test_wifi_snapshot_endpoint_rejects_noncanonical_reason(self):
+        snapshot = unavailable("measurements_unavailable")
+        snapshot["reason"] = "private-marker"
+        with patch("web_app.collect_snapshot", return_value=snapshot):
+            status, body, _ = self.request(
+                "/api/wifi/snapshot", b"{}", {"Content-Type": "application/json"}
+            )
+
+        self.assertEqual(status, 503)
+        self.assertNotIn(b"private-marker", body)
 
     def test_wifi_snapshot_endpoint_contains_collector_exception(self):
         with patch("web_app.collect_snapshot", side_effect=RuntimeError("private-marker")):
@@ -555,14 +551,7 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(status, 503)
         self.assertNotIn(b"private-marker", body)
 
-        snapshot = {
-            "schema_version": 1,
-            "available": False,
-            "reason_code": "measurements_unavailable",
-            "reason": "test fixture",
-            "measurements": None,
-            "privacy": PRIVACY_NOTICE,
-        }
+        snapshot = unavailable("measurements_unavailable")
         with patch("web_app.collect_snapshot", return_value=snapshot):
             next_status, _, _ = self.request(
                 "/api/wifi/snapshot", b"{}", {"Content-Type": "application/json"}

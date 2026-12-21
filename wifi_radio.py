@@ -10,13 +10,13 @@ from strict_json import InvalidJsonValue, strict_json_loads
 
 MAX_HELPER_OUTPUT_BYTES = 8 * 1024
 PRIVACY_NOTICE = "SSID, BSSID, IP addresses and interface identifiers are not collected."
-UNAVAILABLE_REASON_CODES = {
-    "helper_compile_failed",
-    "helper_execution_failed",
-    "helper_invalid_output",
-    "helper_nonzero_exit",
-    "measurements_unavailable",
-    "unsupported_platform",
+UNAVAILABLE_REASONS = {
+    "helper_compile_failed": "The macOS CoreWLAN helper could not be compiled.",
+    "helper_execution_failed": "The macOS CoreWLAN helper could not run.",
+    "helper_invalid_output": "The macOS CoreWLAN helper returned an unsupported result.",
+    "helper_nonzero_exit": "The macOS CoreWLAN helper did not return a measurement.",
+    "measurements_unavailable": "Wi-Fi radio measurements were unavailable. Check that Wi-Fi is on and macOS permits access.",
+    "unsupported_platform": "Wi-Fi radio collection is supported only on macOS in this release.",
 }
 
 
@@ -48,14 +48,14 @@ PUBLIC_MEASUREMENT_KEYS = {
 }
 
 
-def unavailable(reason_code, reason):
-    if reason_code not in UNAVAILABLE_REASON_CODES:
+def unavailable(reason_code):
+    if reason_code not in UNAVAILABLE_REASONS:
         raise ValueError("Unsupported unavailability reason")
     return {
         "schema_version": 1,
         "available": False,
         "reason_code": reason_code,
-        "reason": reason,
+        "reason": UNAVAILABLE_REASONS[reason_code],
         "measurements": None,
         "privacy": PRIVACY_NOTICE,
     }
@@ -72,10 +72,7 @@ def validate_snapshot(raw):
         measurement_fields = ("rssiDbm", "noiseDbm", "snrDb", "channel", "transmitRateMbps")
         if any(raw[field] is not None for field in measurement_fields):
             raise ValueError("Unavailable snapshot contains measurements")
-        return unavailable(
-            "measurements_unavailable",
-            "Wi-Fi radio measurements were unavailable. Check that Wi-Fi is on and macOS permits access.",
-        )
+        return unavailable("measurements_unavailable")
     if not raw["interfacePowerOn"]:
         raise ValueError("Available snapshot requires Wi-Fi power")
     integer_fields = ("rssiDbm", "noiseDbm", "snrDb", "channel")
@@ -113,9 +110,8 @@ def validate_public_snapshot(snapshot):
         raise ValueError("Invalid radio privacy boundary")
     if not snapshot["available"]:
         if (
-            snapshot["reason_code"] not in UNAVAILABLE_REASON_CODES
-            or not isinstance(snapshot["reason"], str)
-            or not 1 <= len(snapshot["reason"]) <= 200
+            snapshot["reason_code"] not in UNAVAILABLE_REASONS
+            or snapshot["reason"] != UNAVAILABLE_REASONS.get(snapshot["reason_code"])
             or snapshot["measurements"] is not None
         ):
             raise ValueError("Invalid unavailable radio state")
@@ -150,10 +146,7 @@ def validate_public_snapshot(snapshot):
 
 def decode_helper_result(result):
     if result.returncode != 0:
-        return unavailable(
-            "helper_nonzero_exit",
-            "The macOS CoreWLAN helper did not return a measurement.",
-        )
+        return unavailable("helper_nonzero_exit")
     try:
         if not isinstance(result.stdout, str):
             raise ValueError("CoreWLAN output must be text")
@@ -161,10 +154,7 @@ def decode_helper_result(result):
             raise ValueError("CoreWLAN output exceeds the accepted size")
         return validate_snapshot(strict_json_loads(result.stdout))
     except (UnicodeError, json.JSONDecodeError, InvalidJsonValue, ValueError):
-        return unavailable(
-            "helper_invalid_output",
-            "The macOS CoreWLAN helper returned an unsupported result.",
-        )
+        return unavailable("helper_invalid_output")
 
 
 def run_helper(command, execute, timeout):
@@ -177,15 +167,9 @@ def run_helper(command, execute, timeout):
             check=False,
         )
     except UnicodeError:
-        return unavailable(
-            "helper_invalid_output",
-            "The macOS CoreWLAN helper returned an unsupported result.",
-        )
+        return unavailable("helper_invalid_output")
     except (OSError, subprocess.TimeoutExpired):
-        return unavailable(
-            "helper_execution_failed",
-            "The macOS CoreWLAN helper could not run.",
-        )
+        return unavailable("helper_execution_failed")
     return decode_helper_result(result)
 
 
@@ -200,37 +184,22 @@ def run_bounded_helper(command, timeout):
                 check=False,
             )
             if result.returncode != 0:
-                return unavailable(
-                    "helper_nonzero_exit",
-                    "The macOS CoreWLAN helper did not return a measurement.",
-                )
+                return unavailable("helper_nonzero_exit")
             if output.tell() > MAX_HELPER_OUTPUT_BYTES:
-                return unavailable(
-                    "helper_invalid_output",
-                    "The macOS CoreWLAN helper returned an unsupported result.",
-                )
+                return unavailable("helper_invalid_output")
             output.seek(0)
             stdout = output.read().decode("utf-8", errors="strict")
     except UnicodeError:
-        return unavailable(
-            "helper_invalid_output",
-            "The macOS CoreWLAN helper returned an unsupported result.",
-        )
+        return unavailable("helper_invalid_output")
     except (OSError, subprocess.TimeoutExpired):
-        return unavailable(
-            "helper_execution_failed",
-            "The macOS CoreWLAN helper could not run.",
-        )
+        return unavailable("helper_execution_failed")
     return decode_helper_result(subprocess.CompletedProcess(command, 0, stdout=stdout))
 
 
 def collect_snapshot(runner=None, system=None):
     current_system = system or platform.system()
     if current_system != "Darwin":
-        return unavailable(
-            "unsupported_platform",
-            "Wi-Fi radio collection is supported only on macOS in this release.",
-        )
+        return unavailable("unsupported_platform")
     script = Path(__file__).resolve().with_name("macos_wifi_snapshot.swift")
     command = ["xcrun", "swift", str(script)]
     if runner is None:
@@ -242,10 +211,7 @@ def collect_snapshot(runner=None, system=None):
 def compiled_snapshot_collector(runner=None, system=None):
     current_system = system or platform.system()
     if current_system != "Darwin":
-        yield lambda: unavailable(
-            "unsupported_platform",
-            "Wi-Fi radio collection is supported only on macOS in this release.",
-        )
+        yield lambda: unavailable("unsupported_platform")
         return
 
     script = Path(__file__).resolve().with_name("macos_wifi_snapshot.swift")
@@ -272,10 +238,7 @@ def compiled_snapshot_collector(runner=None, system=None):
         except (OSError, subprocess.TimeoutExpired, UnicodeError):
             result = None
         if result is None or result.returncode != 0:
-            yield lambda: unavailable(
-                "helper_compile_failed",
-                "The macOS CoreWLAN helper could not be compiled.",
-            )
+            yield lambda: unavailable("helper_compile_failed")
             return
         if runner is None:
             yield lambda: run_bounded_helper([str(executable)], 20)
