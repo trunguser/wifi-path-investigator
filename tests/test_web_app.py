@@ -125,6 +125,25 @@ class WebAppTests(unittest.TestCase):
         self.assertNotIn("127.0.0.1", body.decode())
         self.assertIn("did not exercise a Wi-Fi link", report["assessment"])
 
+    def test_probe_failure_is_contained_and_releases_run_lock(self):
+        payload = json.dumps(
+            {"local_port": 8765, "remote_port": 8766, "samples": 1}
+        ).encode()
+        headers = {"Content-Type": "application/json"}
+        with patch("web_app.probe", side_effect=RuntimeError("private-marker")):
+            status, body, _ = self.request("/api/runs", payload, headers)
+        self.assertEqual(status, 503)
+        self.assertEqual(
+            json.loads(body), {"error": "Diagnostic evidence is unavailable"}
+        )
+        self.assertNotIn(b"private-marker", body)
+
+        observation = {"outcome": "connected", "dns_ms": 0.1, "connect_ms": 0.2}
+        with patch("web_app.probe", return_value=observation):
+            status, body, _ = self.request("/api/runs", payload, headers)
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body)["local"]["outcomes"]["connected"], 1)
+
     def test_refused_port_interpretation(self):
         with socket.socket() as listener:
             listener.bind(("127.0.0.1", 0))
