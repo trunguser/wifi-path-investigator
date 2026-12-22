@@ -141,6 +141,9 @@ The report counts outcomes for each service. `median_resolved_dns_ms` includes a
 - Before a radio snapshot crosses the local API boundary, its exact normalized schema, measurement invariants, privacy notice, reason code, and reason length are revalidated. Unexpected collector fields or contradictory states produce a generic 503 response rather than being serialized to the browser.
 - An unexpected collector exception at that boundary also produces the same generic 503 response, never the raw exception message. It establishes only that radio evidence is unavailable; it is not evidence of a Wi-Fi or wider network failure.
 - An unexpected loopback probe or summary exception is contained at the diagnostic API boundary and returns a generic 503 response without exposing its message. The run lock is always released. This establishes only that diagnostic evidence is unavailable; it is not a Wi-Fi or network-failure observation.
+- Provider-backed assistant requests use a lock separate from loopback collection. A slow provider
+  cannot hold the diagnostic run lock, while assistant requests remain serialized so the per-process
+  provider-call limit is updated consistently.
 - Bounded radio series apply the same normalized-snapshot validator before recording each sample. Schema drift or contradictory measurements stop analysis instead of entering median, minimum, maximum, or channel summaries as evidence.
 - A bounded series contains an ordinary collector exception as one canonical unavailable observation and continues its remaining samples. The exception text is discarded, and that observation contributes no radio measurement or timing statistic.
 - DNS and TCP timing can include scheduling and host effects; they are observations, not diagnoses.
