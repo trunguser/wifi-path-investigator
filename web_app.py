@@ -109,6 +109,7 @@ def interpret_loopback(local, remote, samples):
 def create_server(port=8787):
     run_lock = threading.Lock()
     radio_lock = threading.Lock()
+    assistant_lock = threading.Lock()
 
     class Handler(BaseHTTPRequestHandler):
         def setup(self):
@@ -259,7 +260,7 @@ def create_server(port=8787):
                 finally:
                     radio_lock.release()
             if self.path == "/api/assistant":
-                return self.assist(payload, run_lock)
+                return self.assist(payload, assistant_lock)
             if not isinstance(payload, dict) or set(payload) != {"local_port", "remote_port", "samples"}:
                 return self.error(400, "Expected local_port, remote_port and samples")
             local_port, remote_port, samples = (payload[k] for k in ("local_port", "remote_port", "samples"))
@@ -292,7 +293,7 @@ def create_server(port=8787):
             finally:
                 run_lock.release()
 
-        def assist(self, payload, run_lock):
+        def assist(self, payload, assistant_lock):
             if (
                 not isinstance(payload, dict)
                 or set(payload) != {"report", "mode", "provider_consent"}
@@ -306,8 +307,8 @@ def create_server(port=8787):
                 return self.error(400, "Offline mode cannot request provider consent")
             if payload["mode"] == "gemini" and not consent:
                 return self.error(403, "Provider consent is required")
-            if not run_lock.acquire(blocking=False):
-                return self.error(429, "A run is already active")
+            if not assistant_lock.acquire(blocking=False):
+                return self.error(429, "An assistant request is already active")
             try:
                 try:
                     report = normalize_report(payload["report"])
@@ -328,7 +329,7 @@ def create_server(port=8787):
                         return self.error(502, "Gemini did not return a usable suggestion")
                 self.respond(200, json.dumps(result).encode("utf-8"))
             finally:
-                run_lock.release()
+                assistant_lock.release()
 
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     server.gemini_calls = 0

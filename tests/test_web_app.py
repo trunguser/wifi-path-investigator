@@ -487,6 +487,88 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(result["confidence"], "inconclusive")
         self.assertEqual(result["evidence_ids"], ["remote.outcomes"])
 
+    def test_provider_wait_does_not_block_loopback_collection(self):
+        outcomes = {
+            key: 0
+            for key in (
+                "connected",
+                "refused",
+                "timeout",
+                "dns_error",
+                "connect_error",
+            )
+        }
+        outcomes["connected"] = 1
+        report = {
+            "scope": "loopback TCP services only",
+            "samples_per_service": 1,
+            "local": {"outcomes": outcomes},
+            "remote": {"outcomes": outcomes},
+        }
+        assistant_payload = json.dumps(
+            {
+                "mode": "gemini",
+                "report": report,
+                "provider_consent": True,
+            }
+        ).encode()
+        run_payload = json.dumps(
+            {"local_port": 8765, "remote_port": 8766, "samples": 1}
+        ).encode()
+        started = threading.Event()
+        release = threading.Event()
+        assistant_response = []
+
+        def slow_suggestion(_report, _key):
+            started.set()
+            if not release.wait(timeout=2):
+                raise ValueError("test provider wait expired")
+            return {"next_action": "repeat_run"}
+
+        def request_suggestion():
+            assistant_response.append(
+                self.request(
+                    "/api/assistant",
+                    assistant_payload,
+                    {"Content-Type": "application/json"},
+                )
+            )
+
+        observation = {
+            "outcome": "connected",
+            "dns_ms": 0.1,
+            "connect_ms": 0.2,
+        }
+        with (
+            patch.dict(os.environ, {"GEMINI_API_KEY": "test-only-secret"}),
+            patch("web_app.gemini_suggestion", side_effect=slow_suggestion),
+            patch("web_app.probe", return_value=observation),
+        ):
+            thread = threading.Thread(target=request_suggestion)
+            thread.start()
+            self.assertTrue(started.wait(timeout=1))
+            duplicate_status, duplicate_body, _ = self.request(
+                "/api/assistant",
+                assistant_payload,
+                {"Content-Type": "application/json"},
+            )
+            run_status, _, _ = self.request(
+                "/api/runs",
+                run_payload,
+                {"Content-Type": "application/json"},
+            )
+            release.set()
+            thread.join(timeout=2)
+
+        self.assertFalse(thread.is_alive())
+        self.assertEqual(duplicate_status, 429)
+        self.assertEqual(
+            json.loads(duplicate_body),
+            {"error": "An assistant request is already active"},
+        )
+        self.assertEqual(run_status, 200)
+        self.assertEqual(assistant_response[0][0], 200)
+
     def test_unconfigured_gemini_does_not_call_provider(self):
         outcomes = {key: 0 for key in ("connected", "refused", "timeout", "dns_error", "connect_error")}
         outcomes["connected"] = 1
