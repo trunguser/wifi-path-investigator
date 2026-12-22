@@ -1,6 +1,7 @@
 import io
 import json
 import subprocess
+import sys
 import unittest
 from contextlib import redirect_stdout
 from unittest.mock import patch
@@ -11,6 +12,7 @@ from wifi_radio import (
     compiled_snapshot_collector,
     decode_helper_result,
     main,
+    run_bounded_helper,
     unavailable,
     validate_public_snapshot,
     validate_snapshot,
@@ -123,31 +125,45 @@ class WifiRadioTests(unittest.TestCase):
         snapshot = collect_snapshot(runner=runner, system="Darwin")
         self.assertEqual(snapshot["measurements"]["rssi_dbm"], -58)
 
-    def test_default_runner_uses_bounded_file_capture(self):
-        document = json.dumps(raw_snapshot()).encode("utf-8")
+    def test_default_runner_accepts_bounded_output(self):
+        document = json.dumps(raw_snapshot())
+        padding = MAX_HELPER_OUTPUT_BYTES - len(document.encode("utf-8"))
+        command = [
+            sys.executable,
+            "-c",
+            f"import sys; sys.stdout.write({document + ' ' * padding!r})",
+        ]
 
-        def execute(command, **options):
-            self.assertNotIn("capture_output", options)
-            self.assertIs(options["stderr"], subprocess.DEVNULL)
-            options["stdout"].write(document)
-            return subprocess.CompletedProcess(command, 0)
-
-        with patch("wifi_radio.subprocess.run", side_effect=execute):
-            snapshot = collect_snapshot(system="Darwin")
+        snapshot = run_bounded_helper(command, 2)
 
         self.assertTrue(snapshot["available"])
 
-    def test_default_runner_does_not_load_oversized_output(self):
-        def execute(command, **options):
-            options["stdout"].write(b"x" * (MAX_HELPER_OUTPUT_BYTES + 1))
-            return subprocess.CompletedProcess(command, 0)
+    def test_default_runner_stops_oversized_output_before_helper_exit(self):
+        command = [
+            sys.executable,
+            "-c",
+            "import sys,time; "
+            f"sys.stdout.buffer.write(b'x' * {MAX_HELPER_OUTPUT_BYTES + 1}); "
+            "sys.stdout.flush(); time.sleep(2)",
+        ]
 
-        with patch("wifi_radio.subprocess.run", side_effect=execute):
-            snapshot = collect_snapshot(system="Darwin")
+        snapshot = run_bounded_helper(command, 1)
 
         self.assertFalse(snapshot["available"])
         self.assertEqual(snapshot["reason_code"], "helper_invalid_output")
         self.assertIn("unsupported result", snapshot["reason"])
+
+    def test_default_runner_preserves_execution_timeout(self):
+        command = [
+            sys.executable,
+            "-c",
+            "import time; time.sleep(2)",
+        ]
+
+        snapshot = run_bounded_helper(command, 0.1)
+
+        self.assertFalse(snapshot["available"])
+        self.assertEqual(snapshot["reason_code"], "helper_execution_failed")
 
     def test_helper_failure_returns_unavailable_without_stderr(self):
         def runner(command, **options):
@@ -165,12 +181,13 @@ class WifiRadioTests(unittest.TestCase):
         self.assertIn("unsupported result", snapshot["reason"])
 
     def test_default_runner_invalid_utf8_is_unsupported_output(self):
-        def execute(command, **options):
-            options["stdout"].write(b"\xff")
-            return subprocess.CompletedProcess(command, 0)
+        command = [
+            sys.executable,
+            "-c",
+            "import sys; sys.stdout.buffer.write(b'\\xff')",
+        ]
 
-        with patch("wifi_radio.subprocess.run", side_effect=execute):
-            snapshot = collect_snapshot(system="Darwin")
+        snapshot = run_bounded_helper(command, 2)
 
         self.assertFalse(snapshot["available"])
         self.assertIn("unsupported result", snapshot["reason"])
@@ -257,3 +274,4 @@ class WifiRadioTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
