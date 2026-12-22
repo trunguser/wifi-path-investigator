@@ -66,6 +66,7 @@ class AssistantEngineTests(unittest.TestCase):
         }).encode()
         response = Mock()
         response.read.return_value = raw
+        response.headers.get_content_type.return_value = "application/json"
         response.__enter__ = Mock(return_value=response)
         response.__exit__ = Mock(return_value=False)
         opener = Mock()
@@ -82,6 +83,32 @@ class AssistantEngineTests(unittest.TestCase):
         self.assertEqual(request.get_header("X-goog-api-key"), "test-only-key")
         self.assertEqual(opener.open.call_args.kwargs["timeout"], 8)
         self.assertEqual(result["next_action"], "inspect_comparison")
+
+    def test_default_provider_transport_rejects_non_json_media_type(self):
+        raw = json.dumps({
+            "status": "completed",
+            "steps": [{
+                "type": "model_output",
+                "content": [{
+                    "type": "text",
+                    "text": '{"step_id":"inspect_comparison"}',
+                }],
+            }],
+        }).encode()
+        response = Mock()
+        response.read.return_value = raw
+        response.headers.get_content_type.return_value = "text/plain"
+        response.__enter__ = Mock(return_value=response)
+        response.__exit__ = Mock(return_value=False)
+        opener = Mock()
+        opener.open.return_value = response
+
+        with patch(
+            "assistant_engine.urllib.request.build_opener",
+            return_value=opener,
+        ):
+            with self.assertRaisesRegex(ValueError, "usable suggestion"):
+                gemini_suggestion(report(), "test-only-key")
 
     def test_redirect_handler_does_not_create_a_follow_up_request(self):
         handler = RejectProviderRedirects()
