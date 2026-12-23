@@ -2,6 +2,7 @@ import json
 import os
 import platform
 import selectors
+import signal
 import subprocess
 import tempfile
 import time
@@ -183,6 +184,7 @@ def run_bounded_helper(command, timeout):
             command,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
+            start_new_session=True,
         )
     except OSError:
         return unavailable("helper_execution_failed")
@@ -190,9 +192,12 @@ def run_bounded_helper(command, timeout):
     def stop_process():
         if process.poll() is None:
             try:
-                process.kill()
+                os.killpg(process.pid, signal.SIGKILL)
             except OSError:
-                pass
+                try:
+                    process.kill()
+                except OSError:
+                    pass
         try:
             process.wait(timeout=1)
         except (OSError, subprocess.TimeoutExpired):
