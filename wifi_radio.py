@@ -1,7 +1,10 @@
 import json
+import os
 import platform
+import selectors
 import subprocess
 import tempfile
+import time
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -176,25 +179,61 @@ def run_helper(command, execute, timeout):
 
 def run_bounded_helper(command, timeout):
     try:
-        with tempfile.TemporaryFile() as output:
-            result = subprocess.run(
-                command,
-                stdout=output,
-                stderr=subprocess.DEVNULL,
-                timeout=timeout,
-                check=False,
-            )
-            if result.returncode != 0:
-                return unavailable("helper_nonzero_exit")
-            if output.tell() > MAX_HELPER_OUTPUT_BYTES:
-                return unavailable("helper_invalid_output")
-            output.seek(0)
-            stdout = output.read().decode("utf-8", errors="strict")
+        process = subprocess.Popen(
+            command,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+        )
+    except OSError:
+        return unavailable("helper_execution_failed")
+
+    def stop_process():
+        if process.poll() is None:
+            try:
+                process.kill()
+            except OSError:
+                pass
+        try:
+            process.wait(timeout=1)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+
+    output = bytearray()
+    deadline = time.monotonic() + timeout
+    try:
+        with selectors.DefaultSelector() as selector:
+            selector.register(process.stdout, selectors.EVENT_READ)
+            while True:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0 or not selector.select(remaining):
+                    raise subprocess.TimeoutExpired(command, timeout)
+                chunk = os.read(
+                    process.stdout.fileno(),
+                    min(4096, MAX_HELPER_OUTPUT_BYTES + 1 - len(output)),
+                )
+                if not chunk:
+                    break
+                output.extend(chunk)
+                if len(output) > MAX_HELPER_OUTPUT_BYTES:
+                    stop_process()
+                    return unavailable("helper_invalid_output")
+        returncode = process.wait(
+            timeout=max(0, deadline - time.monotonic())
+        )
+        if returncode != 0:
+            return unavailable("helper_nonzero_exit")
+        stdout = output.decode("utf-8", errors="strict")
     except UnicodeError:
         return unavailable("helper_invalid_output")
     except (OSError, subprocess.TimeoutExpired):
+        stop_process()
         return unavailable("helper_execution_failed")
-    return decode_helper_result(subprocess.CompletedProcess(command, 0, stdout=stdout))
+    finally:
+        if process.stdout is not None:
+            process.stdout.close()
+    return decode_helper_result(
+        subprocess.CompletedProcess(command, 0, stdout=stdout)
+    )
 
 
 def collect_snapshot(runner=None, system=None):
@@ -263,3 +302,4 @@ def main(collector=None):
 
 if __name__ == "__main__":
     main()
+
