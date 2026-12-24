@@ -2,7 +2,10 @@ import io
 import json
 import subprocess
 import sys
+import tempfile
+import time
 import unittest
+from pathlib import Path
 from contextlib import redirect_stdout
 from unittest.mock import patch
 
@@ -164,6 +167,31 @@ class WifiRadioTests(unittest.TestCase):
 
         self.assertFalse(snapshot["available"])
         self.assertEqual(snapshot["reason_code"], "helper_execution_failed")
+
+    def test_timeout_terminates_helper_descendants(self):
+        with tempfile.TemporaryDirectory() as directory:
+            marker = Path(directory) / "descendant-survived"
+            child = (
+                "import pathlib,time; time.sleep(0.4); "
+                f"pathlib.Path({str(marker)!r}).write_text('survived')"
+            )
+            parent = (
+                "import subprocess,sys,time; "
+                f"subprocess.Popen([sys.executable, '-c', {child!r}]); "
+                "time.sleep(2)"
+            )
+
+            snapshot = run_bounded_helper(
+                [sys.executable, "-c", parent],
+                0.1,
+            )
+            time.sleep(0.5)
+
+            self.assertEqual(
+                snapshot["reason_code"],
+                "helper_execution_failed",
+            )
+            self.assertFalse(marker.exists())
 
     def test_helper_failure_returns_unavailable_without_stderr(self):
         def runner(command, **options):
