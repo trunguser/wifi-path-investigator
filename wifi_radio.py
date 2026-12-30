@@ -190,10 +190,10 @@ def run_bounded_helper(command, timeout):
         return unavailable("helper_execution_failed")
 
     def stop_process():
-        if process.poll() is None:
-            try:
-                os.killpg(process.pid, signal.SIGKILL)
-            except OSError:
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except OSError:
+            if process.poll() is None:
                 try:
                     process.kill()
                 except OSError:
