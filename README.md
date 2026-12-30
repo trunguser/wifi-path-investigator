@@ -87,6 +87,8 @@ or infer interference. For a series, the Swift helper is compiled once into an a
 temporary directory and the same executable is used for every observation. This avoids adding Swift
 compiler startup to each sampling interval. Neither the executable path nor the helper command is
 derived from browser or CLI input.
+Compilation has a 30-second deadline. If it expires, the isolated compiler process group is stopped
+and the radio observation remains unavailable; this does not indicate a Wi-Fi fault.
 
 An unexpected ordinary collector exception affects only that series observation. It becomes the
 canonical `collector_internal_failure` unavailable state, its original message is not retained, and
