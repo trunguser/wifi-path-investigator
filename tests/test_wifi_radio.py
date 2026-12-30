@@ -12,6 +12,7 @@ from unittest.mock import patch
 from wifi_radio import (
     MAX_HELPER_OUTPUT_BYTES,
     collect_snapshot,
+    compile_bounded_helper,
     compiled_snapshot_collector,
     decode_helper_result,
     main,
@@ -303,6 +304,25 @@ class WifiRadioTests(unittest.TestCase):
         self.assertEqual(sum(command[:2] == ["xcrun", "swiftc"] for command in commands), 1)
         self.assertEqual(len(commands), 3)
         self.assertEqual(commands[1], commands[2])
+
+    def test_compile_timeout_terminates_descendant(self):
+        with tempfile.TemporaryDirectory() as directory:
+            marker = Path(directory) / "compiler-descendant-survived"
+            child = (
+                "import pathlib,time; time.sleep(0.4); "
+                f"pathlib.Path({str(marker)!r}).write_text('survived')"
+            )
+            parent = (
+                "import subprocess,sys,time; "
+                f"subprocess.Popen([sys.executable, '-c', {child!r}]); "
+                "time.sleep(2)"
+            )
+
+            result = compile_bounded_helper([sys.executable, "-c", parent], 0.15)
+            time.sleep(0.5)
+
+            self.assertIsNone(result)
+            self.assertFalse(marker.exists())
 
     def test_compile_failure_keeps_every_snapshot_unavailable(self):
         commands = []

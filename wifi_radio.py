@@ -241,6 +241,34 @@ def run_bounded_helper(command, timeout):
     )
 
 
+def compile_bounded_helper(command, timeout):
+    try:
+        process = subprocess.Popen(
+            command,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+    except OSError:
+        return None
+    try:
+        return process.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except OSError:
+            if process.poll() is None:
+                try:
+                    process.kill()
+                except OSError:
+                    pass
+        try:
+            process.wait(timeout=1)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+        return None
+
+
 def collect_snapshot(runner=None, system=None):
     current_system = system or platform.system()
     if current_system != "Darwin":
@@ -265,13 +293,7 @@ def compiled_snapshot_collector(runner=None, system=None):
         try:
             command = ["xcrun", "swiftc", str(script), "-o", str(executable)]
             if runner is None:
-                result = subprocess.run(
-                    command,
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
-                    timeout=30,
-                    check=False,
-                )
+                returncode = compile_bounded_helper(command, 30)
             else:
                 result = runner(
                     command,
@@ -280,9 +302,10 @@ def compiled_snapshot_collector(runner=None, system=None):
                     timeout=30,
                     check=False,
                 )
+                returncode = result.returncode
         except (OSError, subprocess.TimeoutExpired, UnicodeError):
-            result = None
-        if result is None or result.returncode != 0:
+            returncode = None
+        if returncode != 0:
             yield lambda: unavailable("helper_compile_failed")
             return
         if runner is None:
