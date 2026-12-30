@@ -193,6 +193,24 @@ class WifiRadioTests(unittest.TestCase):
             )
             self.assertFalse(marker.exists())
 
+    def test_timeout_terminates_descendant_after_parent_exits(self):
+        with tempfile.TemporaryDirectory() as directory:
+            marker = Path(directory) / "descendant-survived"
+            child = (
+                "import pathlib,time; time.sleep(0.4); "
+                f"pathlib.Path({str(marker)!r}).write_text('survived')"
+            )
+            parent = (
+                "import subprocess,sys; "
+                f"subprocess.Popen([sys.executable, '-c', {child!r}])"
+            )
+
+            snapshot = run_bounded_helper([sys.executable, "-c", parent], 0.15)
+            time.sleep(0.5)
+
+            self.assertEqual(snapshot["reason_code"], "helper_execution_failed")
+            self.assertFalse(marker.exists())
+
     def test_output_limit_terminates_helper_descendants(self):
         with tempfile.TemporaryDirectory() as directory:
             marker = Path(directory) / "descendant-survived"
