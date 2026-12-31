@@ -253,7 +253,7 @@ def compile_bounded_helper(command, timeout):
         return None
     try:
         return process.wait(timeout=timeout)
-    except subprocess.TimeoutExpired:
+    except (OSError, subprocess.TimeoutExpired):
         try:
             os.killpg(process.pid, signal.SIGKILL)
         except OSError:

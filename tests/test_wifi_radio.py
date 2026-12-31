@@ -1,5 +1,6 @@
 import io
 import json
+import signal
 import subprocess
 import sys
 import tempfile
@@ -7,7 +8,7 @@ import time
 import unittest
 from pathlib import Path
 from contextlib import redirect_stdout
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from wifi_radio import (
     MAX_HELPER_OUTPUT_BYTES,
@@ -323,6 +324,18 @@ class WifiRadioTests(unittest.TestCase):
 
             self.assertIsNone(result)
             self.assertFalse(marker.exists())
+
+    def test_compile_wait_error_still_stops_process_group(self):
+        process = Mock(pid=48321)
+        process.wait.side_effect = (OSError("wait failed"), 0)
+
+        with patch("wifi_radio.subprocess.Popen", return_value=process):
+            with patch("wifi_radio.os.killpg") as kill_group:
+                result = compile_bounded_helper(["fixed-compiler"], 1)
+
+        self.assertIsNone(result)
+        kill_group.assert_called_once_with(48321, signal.SIGKILL)
+        self.assertEqual(process.wait.call_count, 2)
 
     def test_compile_failure_keeps_every_snapshot_unavailable(self):
         commands = []
