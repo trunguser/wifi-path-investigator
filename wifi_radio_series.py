@@ -91,6 +91,7 @@ def main(argv=None):
     parser.add_argument("--interval", type=float, default=1.0, dest="interval_seconds")
     args = parser.parse_args(argv)
     try:
+        validate_parameters(args.samples, args.interval_seconds)
         with compiled_snapshot_collector() as collector:
             report = collect_series(args.samples, args.interval_seconds, collector=collector)
     except ValueError as error:

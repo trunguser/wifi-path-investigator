@@ -1,7 +1,10 @@
+import io
 import unittest
+from contextlib import redirect_stderr
+from unittest.mock import patch
 
 from wifi_radio import PRIVACY_NOTICE, unavailable
-from wifi_radio_series import collect_series
+from wifi_radio_series import collect_series, main
 
 
 def snapshot(rssi=-58, noise=-92, channel=44, rate=720.0):
@@ -96,6 +99,16 @@ class WifiRadioSeriesTests(unittest.TestCase):
             with self.subTest(samples=samples, interval=interval):
                 with self.assertRaises(ValueError):
                     collect_series(samples, interval)
+
+    def test_invalid_cli_parameters_do_not_compile_helper(self):
+        with patch("wifi_radio_series.compiled_snapshot_collector") as compiler:
+            for options in (("--samples", "1"), ("--interval", "-1"), ("--interval", "nan")):
+                with self.subTest(options=options):
+                    with redirect_stderr(io.StringIO()):
+                        with self.assertRaises(SystemExit) as raised:
+                            main(list(options))
+                    self.assertEqual(raised.exception.code, 2)
+        compiler.assert_not_called()
 
 
 if __name__ == "__main__":

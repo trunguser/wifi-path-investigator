@@ -83,6 +83,9 @@ For a bounded comparison interval, collect 2–10 observations with an explicit 
 python3 wifi_radio_series.py --samples 5 --interval 1
 ```
 
+The CLI checks the sample count and interval before compiling the Swift helper; invalid options
+cannot start an OS collector.
+
 The series preserves every observation, counts unavailable samples separately, and summarizes only
 available measurements with median, minimum, and maximum. It also reports the observed channel
 distribution. Observations use relative offsets rather than wall-clock timestamps to avoid adding
