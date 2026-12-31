@@ -1,8 +1,11 @@
+import io
 import socket
 import threading
 import unittest
+from contextlib import redirect_stderr
+from unittest.mock import patch
 
-from path_probe import assessment, endpoint, probe, summarize
+from path_probe import assessment, endpoint, main, probe, summarize, validate_parameters
 
 
 class PathProbeTests(unittest.TestCase):
@@ -33,6 +36,20 @@ class PathProbeTests(unittest.TestCase):
         self.assertEqual(endpoint("127.0.0.1:8080"), ("127.0.0.1", 8080))
         with self.assertRaises(Exception):
             endpoint("127.0.0.1:0")
+
+    def test_cli_rejects_aggregate_connect_wait_before_probing(self):
+        with patch("path_probe.probe") as socket_probe:
+            with redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit) as raised:
+                    main(["--local", "127.0.0.1:8765", "--remote", "127.0.0.1:8766", "--samples", "4", "--timeout", "10"])
+
+        self.assertEqual(raised.exception.code, 2)
+        socket_probe.assert_not_called()
+
+    def test_exact_configured_connect_wait_limit_is_allowed(self):
+        validate_parameters(3, 10)
+        with self.assertRaises(ValueError):
+            validate_parameters(4, 10)
 
 
 if __name__ == "__main__":

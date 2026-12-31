@@ -1,8 +1,12 @@
 import argparse
 import json
+import math
 import socket
 import statistics
 import time
+
+
+MAX_CONFIGURED_CONNECT_WAIT_SECONDS = 60
 
 
 def probe(host, port, timeout):
@@ -63,6 +67,18 @@ def endpoint(value):
     return host, int(port_text)
 
 
+def validate_parameters(samples, timeout):
+    if (
+        type(samples) is not int
+        or not 1 <= samples <= 30
+        or type(timeout) not in (int, float)
+        or not math.isfinite(timeout)
+        or not 0.1 <= timeout <= 10
+        or 2 * samples * timeout > MAX_CONFIGURED_CONNECT_WAIT_SECONDS
+    ):
+        raise ValueError("samples, timeout or total configured connect wait is outside bounds")
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Compare TCP reachability of two services you choose")
     parser.add_argument("--local", required=True, type=endpoint, help="local reference service HOST:PORT")
@@ -70,8 +86,10 @@ def main(argv=None):
     parser.add_argument("--samples", type=int, default=5)
     parser.add_argument("--timeout", type=float, default=1.0)
     args = parser.parse_args(argv)
-    if not 1 <= args.samples <= 30 or not 0.1 <= args.timeout <= 10:
-        parser.error("samples must be 1..30 and timeout must be 0.1..10 seconds")
+    try:
+        validate_parameters(args.samples, args.timeout)
+    except ValueError as error:
+        parser.error(str(error))
 
     local_samples = []
     remote_samples = []

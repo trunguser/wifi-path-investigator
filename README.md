@@ -21,6 +21,10 @@ python3 path_probe.py --local 127.0.0.1:8765 --remote 127.0.0.1:8765 --samples 5
 python3 -m unittest discover -s tests -v
 ```
 
+The CLI permits at most 60 seconds of configured TCP connect wait across both services
+(`2 × samples × timeout`). It rejects larger combinations before probing. DNS resolution and
+process scheduling are outside that budget, so it is not a wall-clock deadline.
+
 ### Local web console
 
 Keep the reference service on port 8765 running. In another terminal, start the web app:
