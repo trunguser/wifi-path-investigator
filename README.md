@@ -21,6 +21,8 @@ python3 path_probe.py --local 127.0.0.1:8765 --remote 127.0.0.1:8765 --samples 5
 python3 -m unittest discover -s tests -v
 ```
 
+For an IPv6 loopback reference, use bracketed notation such as `--local '[::1]:8765'`. The CLI removes the brackets before resolution; it rejects malformed brackets and ports outside 1..65535. This CLI syntax does not expand the web console's loopback-only target policy.
+
 The CLI permits at most 60 seconds of configured TCP connect wait across both services
 (`2 × samples × timeout`). It rejects larger combinations before probing. DNS resolution and
 process scheduling are outside that budget, so it is not a wall-clock deadline.
