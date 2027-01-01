@@ -1,4 +1,5 @@
 import argparse
+import ipaddress
 import json
 import math
 import socket
@@ -70,8 +71,23 @@ def assessment(local, remote):
 
 def endpoint(value):
     host, separator, port_text = value.rpartition(":")
-    if not separator or not host or not port_text.isdecimal() or not 1 <= int(port_text) <= 65535:
+    if (
+        not separator
+        or not host
+        or not port_text.isascii()
+        or not port_text.isdecimal()
+        or len(port_text) > 5
+        or not 1 <= int(port_text) <= 65535
+    ):
         raise argparse.ArgumentTypeError("expected HOST:PORT with port 1..65535")
+    if host.startswith("[") or host.endswith("]"):
+        if not (host.startswith("[") and host.endswith("]")):
+            raise argparse.ArgumentTypeError("expected [IPv6]:PORT")
+        try:
+            ipaddress.IPv6Address(host[1:-1])
+        except ipaddress.AddressValueError as error:
+            raise argparse.ArgumentTypeError("expected [IPv6]:PORT") from error
+        host = host[1:-1]
     return host, int(port_text)
 
 
@@ -89,8 +105,8 @@ def validate_parameters(samples, timeout):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Compare TCP reachability of two services you choose")
-    parser.add_argument("--local", required=True, type=endpoint, help="local reference service HOST:PORT")
-    parser.add_argument("--remote", required=True, type=endpoint, help="remote reference service HOST:PORT")
+    parser.add_argument("--local", required=True, type=endpoint, help="local reference service HOST:PORT or [IPv6]:PORT")
+    parser.add_argument("--remote", required=True, type=endpoint, help="remote reference service HOST:PORT or [IPv6]:PORT")
     parser.add_argument("--samples", type=int, default=5)
     parser.add_argument("--timeout", type=float, default=1.0)
     args = parser.parse_args(argv)
