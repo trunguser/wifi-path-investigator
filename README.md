@@ -118,6 +118,13 @@ Both targets are deliberately loopback in this reproducible example. For investi
 
 The report counts outcomes for each service. `median_resolved_dns_ms` includes attempts for which address resolution succeeded; `median_successful_connect_ms` only includes successful connections. A refusal means the tested TCP service refused the connection; it does not prove the Wi-Fi link failed. A timeout alone does not prove a firewall is responsible. The JSON intentionally omits target names and IP addresses, but review any report before publishing it.
 
+For a CLI target that resolves to multiple addresses, the probe tries them within one shared
+connect budget. A successful connection takes precedence. If none connects, a timeout takes
+precedence over other failures, then a generic connect error, and `refused` is reported only
+when every attempted address refused. This preserves a relevant uncertainty regardless of
+resolver order; the single outcome does not identify which address failed or why. The loopback
+web console uses a numeric target, so this rule mainly affects operator-selected CLI hosts.
+
 ## Security decisions and limits
 
 - Explicit targets and bounded sample counts prevent accidental network sweeps.

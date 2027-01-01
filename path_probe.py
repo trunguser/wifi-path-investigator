@@ -20,10 +20,11 @@ def probe(host, port, timeout):
     connection_started = time.monotonic()
     deadline = connection_started + timeout
     outcome = "connect_error"
+    failures = set()
     for family, kind, protocol, _, address in addresses:
         remaining = deadline - time.monotonic()
         if remaining <= 0:
-            outcome = "timeout"
+            failures.add("timeout")
             break
         try:
             with socket.socket(family, kind, protocol) as connection:
@@ -32,11 +33,16 @@ def probe(host, port, timeout):
             outcome = "connected"
             break
         except socket.timeout:
-            outcome = "timeout"
+            failures.add("timeout")
         except ConnectionRefusedError:
-            outcome = "refused"
+            failures.add("refused")
         except OSError:
-            outcome = "connect_error"
+            failures.add("connect_error")
+    if outcome != "connected":
+        outcome = next(
+            (name for name in ("timeout", "connect_error", "refused") if name in failures),
+            "connect_error",
+        )
     return {"outcome": outcome, "dns_ms": dns_ms, "connect_ms": round((time.monotonic() - connection_started) * 1000, 3)}
 
 
