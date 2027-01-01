@@ -57,13 +57,15 @@ def summarize(samples):
 
 
 def assessment(local, remote):
-    local_ok = local["outcomes"]["connected"]
-    remote_ok = remote["outcomes"]["connected"]
-    if local_ok and remote_ok:
-        return "Both configured TCP services responded during this run. Wi-Fi quality was not measured."
-    if not local_ok:
+    local_outcomes = local["outcomes"]
+    remote_outcomes = remote["outcomes"]
+    local_total = sum(local_outcomes.values())
+    remote_total = sum(remote_outcomes.values())
+    if not local_total or local_outcomes["connected"] != local_total:
         return "The local reference service did not respond consistently. Check that it accepts TCP before interpreting this as a network fault."
-    return "The local reference responded, but the remote service did not respond consistently. This does not isolate DNS, Wi-Fi, routing, or the remote server."
+    if not remote_total or remote_outcomes["connected"] != remote_total:
+        return "The local reference responded, but the remote service did not respond consistently. This does not isolate DNS, Wi-Fi, routing, or the remote server."
+    return "All configured TCP connections succeeded during this run. Wi-Fi quality was not measured."
 
 
 def endpoint(value):

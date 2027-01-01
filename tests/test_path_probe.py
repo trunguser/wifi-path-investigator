@@ -1,8 +1,9 @@
 import io
+import json
 import socket
 import threading
 import unittest
-from contextlib import redirect_stderr
+from contextlib import redirect_stderr, redirect_stdout
 from unittest.mock import MagicMock, patch
 
 from path_probe import assessment, endpoint, main, probe, summarize, validate_parameters
@@ -59,6 +60,31 @@ class PathProbeTests(unittest.TestCase):
     def test_no_wifi_conclusion_from_tcp_success(self):
         successful = {"outcomes": {"connected": 1}}
         self.assertIn("Wi-Fi quality was not measured", assessment(successful, successful))
+
+    def test_partial_reference_success_is_reported_as_inconsistent(self):
+        partial = {"outcomes": {"connected": 1, "refused": 1}}
+        healthy = {"outcomes": {"connected": 2, "refused": 0}}
+        result = assessment(partial, healthy)
+        self.assertIn("local reference service did not respond consistently", result)
+        self.assertNotIn("Both configured TCP services responded", result)
+
+    def test_partial_comparison_success_is_reported_as_inconsistent(self):
+        healthy = {"outcomes": {"connected": 2, "refused": 0}}
+        partial = {"outcomes": {"connected": 1, "refused": 1}}
+        result = assessment(healthy, partial)
+        self.assertIn("remote service did not respond consistently", result)
+        self.assertNotIn("Both configured TCP services responded", result)
+
+    def test_cli_report_keeps_partial_reference_failure_visible(self):
+        connected = {"outcome": "connected", "dns_ms": 1, "connect_ms": 1}
+        refused = {"outcome": "refused", "dns_ms": 1, "connect_ms": 1}
+        output = io.StringIO()
+        with patch("path_probe.probe", side_effect=[connected, connected, refused, connected]):
+            with redirect_stdout(output):
+                main(["--local", "127.0.0.1:8765", "--remote", "127.0.0.1:8766", "--samples", "2"])
+        report = json.loads(output.getvalue())
+        self.assertEqual(report["local"]["outcomes"]["connected"], 1)
+        self.assertIn("local reference service did not respond consistently", report["assessment"])
 
     def test_endpoint_validation(self):
         self.assertEqual(endpoint("127.0.0.1:8080"), ("127.0.0.1", 8080))
