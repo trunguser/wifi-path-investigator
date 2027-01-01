@@ -116,6 +116,8 @@ Both targets are deliberately loopback in this reproducible example. For investi
 
 ## Reading the result
 
+The CLI assessment calls both services successful only when every configured TCP sample connected. If any reference sample fails, it reports the reference as inconsistent before interpreting comparison-service outcomes; a single success cannot hide a failure. This describes TCP service responses, not Wi-Fi quality.
+
 The report counts outcomes for each service. `median_resolved_dns_ms` includes attempts for which address resolution succeeded; `median_successful_connect_ms` only includes successful connections. A refusal means the tested TCP service refused the connection; it does not prove the Wi-Fi link failed. A timeout alone does not prove a firewall is responsible. The JSON intentionally omits target names and IP addresses, but review any report before publishing it.
 
 For a CLI target that resolves to multiple addresses, the probe tries them within one shared
