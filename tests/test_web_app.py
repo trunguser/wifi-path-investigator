@@ -1,4 +1,5 @@
 import http.client
+from copy import deepcopy
 import json
 import os
 import socket
@@ -28,6 +29,10 @@ class WebAppTests(unittest.TestCase):
         cls.server.shutdown()
         cls.server.server_close()
         cls.thread.join(timeout=2)
+
+    def setUp(self):
+        self.server.latest_run_report = None
+        self.server.run_generation += 1
 
     def request(self, path, data=None, headers=None):
         request = urllib.request.Request(self.base + path, data=data, headers=headers or {})
@@ -487,6 +492,53 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(result["confidence"], "inconclusive")
         self.assertEqual(result["evidence_ids"], ["remote.outcomes"])
 
+    def test_assistant_rejects_forged_outcomes_after_a_real_run(self):
+        observation = {"outcome": "connected", "dns_ms": 0.1, "connect_ms": 0.2}
+        payload = json.dumps({"local_port": 8765, "remote_port": 8766, "samples": 1}).encode()
+        with patch("web_app.probe", return_value=observation):
+            status, body, _ = self.request("/api/runs", payload, {"Content-Type": "application/json"})
+        self.assertEqual(status, 200)
+        report = json.loads(body)
+        forged = deepcopy(report)
+        forged["remote"]["outcomes"]["connected"] = 0
+        forged["remote"]["outcomes"]["refused"] = 1
+
+        for candidate, expected_status in ((forged, 409), (report, 200)):
+            with self.subTest(expected_status=expected_status):
+                request = json.dumps({"mode": "offline", "report": candidate, "provider_consent": False}).encode()
+                actual_status, _, _ = self.request(
+                    "/api/assistant", request, {"Content-Type": "application/json"}
+                )
+                self.assertEqual(actual_status, expected_status)
+
+        calls_before = self.server.gemini_calls
+        with (
+            patch.dict(os.environ, {"GEMINI_API_KEY": "test-only-secret"}),
+            patch("web_app.gemini_suggestion") as provider,
+        ):
+            request = json.dumps({"mode": "gemini", "report": forged, "provider_consent": True}).encode()
+            status, _, _ = self.request(
+                "/api/assistant", request, {"Content-Type": "application/json"}
+            )
+        self.assertEqual(status, 409)
+        provider.assert_not_called()
+        self.assertEqual(self.server.gemini_calls, calls_before)
+
+    def test_failed_rerun_invalidates_previous_assistant_evidence(self):
+        payload = json.dumps({"local_port": 8765, "remote_port": 8766, "samples": 1}).encode()
+        observation = {"outcome": "connected", "dns_ms": 0.1, "connect_ms": 0.2}
+        with patch("web_app.probe", return_value=observation):
+            status, body, _ = self.request("/api/runs", payload, {"Content-Type": "application/json"})
+        self.assertEqual(status, 200)
+
+        with patch("web_app.probe", side_effect=RuntimeError("private-marker")):
+            failed_status, _, _ = self.request("/api/runs", payload, {"Content-Type": "application/json"})
+        self.assertEqual(failed_status, 503)
+
+        request = json.dumps({"mode": "offline", "report": json.loads(body), "provider_consent": False}).encode()
+        assistant_status, _, _ = self.request("/api/assistant", request, {"Content-Type": "application/json"})
+        self.assertEqual(assistant_status, 409)
+
     def test_provider_wait_does_not_block_loopback_collection(self):
         outcomes = {
             key: 0
@@ -544,6 +596,10 @@ class WebAppTests(unittest.TestCase):
             patch("web_app.gemini_suggestion", side_effect=slow_suggestion),
             patch("web_app.probe", return_value=observation),
         ):
+            initial_status, _, _ = self.request(
+                "/api/runs", run_payload, {"Content-Type": "application/json"}
+            )
+            self.assertEqual(initial_status, 200)
             thread = threading.Thread(target=request_suggestion)
             thread.start()
             self.assertTrue(started.wait(timeout=1))
@@ -567,7 +623,11 @@ class WebAppTests(unittest.TestCase):
             {"error": "An assistant request is already active"},
         )
         self.assertEqual(run_status, 200)
-        self.assertEqual(assistant_response[0][0], 200)
+        self.assertEqual(assistant_response[0][0], 409)
+        self.assertEqual(
+            json.loads(assistant_response[0][1]),
+            {"error": "Evidence changed during the assistant request"},
+        )
 
     def test_unconfigured_gemini_does_not_call_provider(self):
         outcomes = {key: 0 for key in ("connected", "refused", "timeout", "dns_error", "connect_error")}
@@ -664,6 +724,11 @@ class WebAppTests(unittest.TestCase):
         outcomes["connected"] = 1
         report = {"scope": "loopback TCP services only", "samples_per_service": 1, "local": {"outcomes": outcomes}, "remote": {"outcomes": outcomes}}
         request = json.dumps({"mode": "gemini", "report": report, "provider_consent": True}).encode()
+        observation = {"outcome": "connected", "dns_ms": 0.1, "connect_ms": 0.2}
+        run_payload = json.dumps({"local_port": 8765, "remote_port": 8766, "samples": 1}).encode()
+        with patch("web_app.probe", return_value=observation):
+            run_status, _, _ = self.request("/api/runs", run_payload, {"Content-Type": "application/json"})
+        self.assertEqual(run_status, 200)
         with patch.dict(os.environ, {"GEMINI_API_KEY": "test-only-secret"}), patch("web_app.gemini_suggestion", side_effect=ValueError("test-only-secret")):
             status, body, _ = self.request("/api/assistant", request, {"Content-Type": "application/json"})
         self.assertEqual(status, 502)

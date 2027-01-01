@@ -110,6 +110,7 @@ def create_server(port=8787):
     run_lock = threading.Lock()
     radio_lock = threading.Lock()
     assistant_lock = threading.Lock()
+    evidence_lock = threading.Lock()
 
     class Handler(BaseHTTPRequestHandler):
         def setup(self):
@@ -269,6 +270,9 @@ def create_server(port=8787):
             if not run_lock.acquire(blocking=False):
                 return self.error(429, "A run is already active")
             try:
+                with evidence_lock:
+                    self.server.latest_run_report = None
+                    self.server.run_generation += 1
                 try:
                     local_samples = []
                     remote_samples = []
@@ -286,9 +290,12 @@ def create_server(port=8787):
                         "assessment": interpret_loopback(local, remote, samples),
                         "limitation": "This run cannot measure or diagnose Wi-Fi radio quality.",
                     }
+                    normalized = normalize_report(result)
                     body = json.dumps(result).encode("utf-8")
                 except Exception:
                     return self.error(503, "Diagnostic evidence is unavailable")
+                with evidence_lock:
+                    self.server.latest_run_report = normalized
                 return self.respond(200, body)
             finally:
                 run_lock.release()
@@ -314,12 +321,17 @@ def create_server(port=8787):
                     report = normalize_report(payload["report"])
                 except ValueError:
                     return self.error(400, "Unable to interpret this report")
+                if payload["mode"] == "gemini" and not os.environ.get("GEMINI_API_KEY"):
+                    return self.error(503, "Gemini is not configured on this server")
+                with evidence_lock:
+                    current_report = report == self.server.latest_run_report
+                    generation = self.server.run_generation
+                if not current_report:
+                    return self.error(409, "Run a new measurement before requesting a step")
                 if payload["mode"] == "offline":
                     result = offline_suggestion(report)
                 else:
                     key = os.environ.get("GEMINI_API_KEY")
-                    if not key:
-                        return self.error(503, "Gemini is not configured on this server")
                     if self.server.gemini_calls >= 5:
                         return self.error(429, "Gemini call limit reached for this server session")
                     self.server.gemini_calls += 1
@@ -327,12 +339,18 @@ def create_server(port=8787):
                         result = gemini_suggestion(report, key)
                     except ValueError:
                         return self.error(502, "Gemini did not return a usable suggestion")
+                with evidence_lock:
+                    current_generation = generation == self.server.run_generation
+                if not current_generation:
+                    return self.error(409, "Evidence changed during the assistant request")
                 self.respond(200, json.dumps(result).encode("utf-8"))
             finally:
                 assistant_lock.release()
 
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     server.gemini_calls = 0
+    server.latest_run_report = None
+    server.run_generation = 0
     server.max_request_header_bytes = MAX_REQUEST_HEADER_BYTES
     server.request_header_timeout = 2.0
     server.request_body_timeout = 2.0
