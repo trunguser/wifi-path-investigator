@@ -46,7 +46,7 @@ flowchart TD
     D --> E["Redacted JSON report"]
 ```
 
-The web interface accepts only numeric ports and always probes `127.0.0.1`; the CLI has explicit operator-selected targets. These are deliberately different scopes. The web app does not inspect or configure Wi-Fi and does not send a report to a server.
+The web interface accepts only numeric ports and always probes `127.0.0.1`; the CLI has explicit operator-selected targets. These are deliberately different scopes. The web app does not inspect or configure Wi-Fi and does not send a report to a server. Starting a new loopback run invalidates the previous browser report and its assistant suggestion. If the new run fails, download and assistant actions remain unavailable until another run succeeds.
 In the loopback example, `median_resolved_dns_ms` is time spent in address resolution for a numeric address; it is **not** a DNS server latency measurement.
 
 ### Investigation assistant

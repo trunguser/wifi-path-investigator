@@ -41,6 +41,12 @@ function renderSummary(prefix, summary) {
 
 form.addEventListener("submit", async event => {
   event.preventDefault();
+  latestReport = null;
+  offlineButton.disabled = true;
+  geminiButton.disabled = true;
+  downloadButton.disabled = true;
+  document.querySelector("#assistant-result").hidden = true;
+  document.querySelector("#assistant-status").textContent = "Run a measurement before requesting another step.";
   const data = new FormData(form);
   const body = Object.fromEntries(["local_port", "remote_port", "samples"].map(key => [key, Number(data.get(key))]));
   statusNode.textContent = "Measuring loopback services…";
@@ -55,6 +61,7 @@ form.addEventListener("submit", async event => {
     const report = await response.json();
     if (!response.ok) throw new Error(report.error || "The run failed");
     latestReport = report;
+    downloadButton.disabled = false;
     renderSummary("local", report.local);
     renderSummary("remote", report.remote);
     document.querySelector("#assessment").textContent = report.assessment;
@@ -73,6 +80,7 @@ form.addEventListener("submit", async event => {
 
 async function askAssistant(mode) {
   if (!latestReport || (mode === "gemini" && (!geminiAvailable || !consent.checked))) return;
+  const reportAtStart = latestReport;
   const message = document.querySelector("#assistant-status");
   message.textContent = mode === "gemini" ? "Waiting for Gemini…" : "Applying local rules…";
   offlineButton.disabled = true;
@@ -83,11 +91,12 @@ async function askAssistant(mode) {
       headers: {"Content-Type": "application/json"},
       body: JSON.stringify({
         mode,
-        report: latestReport,
+        report: reportAtStart,
         provider_consent: mode === "gemini" && consent.checked
       })
     });
     const result = await response.json();
+    if (latestReport !== reportAtStart) return;
     if (!response.ok) throw new Error(result.error || "Assistant request failed");
     document.querySelector("#assistant-source").textContent = result.source;
     document.querySelector("#assistant-summary").textContent = result.summary;
@@ -97,14 +106,14 @@ async function askAssistant(mode) {
     document.querySelector("#assistant-result").hidden = false;
     message.textContent = "Suggested next step is ready.";
   } catch (error) {
-    message.textContent = `Assistant unavailable: ${error.message}`;
+    if (latestReport === reportAtStart) message.textContent = `Assistant unavailable: ${error.message}`;
   } finally {
-    offlineButton.disabled = false;
+    offlineButton.disabled = !latestReport;
     if (mode === "gemini") {
       const status = await fetch("/api/assistant/status").then(response => response.json()).catch(() => ({gemini_calls_remaining: 0}));
       geminiAvailable = status.gemini_calls_remaining > 0;
     }
-    geminiButton.disabled = !geminiAvailable || !consent.checked;
+    geminiButton.disabled = !latestReport || !geminiAvailable || !consent.checked;
   }
 }
 
