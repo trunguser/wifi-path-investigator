@@ -3,12 +3,40 @@ import socket
 import threading
 import unittest
 from contextlib import redirect_stderr
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from path_probe import assessment, endpoint, main, probe, summarize, validate_parameters
 
 
 class PathProbeTests(unittest.TestCase):
+    def test_multi_address_failure_does_not_depend_on_resolver_order(self):
+        addresses = [
+            (socket.AF_INET, socket.SOCK_STREAM, 0, "", (host, 8765))
+            for host in ("127.0.0.1", "127.0.0.2")
+        ]
+        for errors, expected in (
+            ((socket.timeout(), ConnectionRefusedError()), "timeout"),
+            ((ConnectionRefusedError(), socket.timeout()), "timeout"),
+            ((OSError(), ConnectionRefusedError()), "connect_error"),
+            ((ConnectionRefusedError(), ConnectionRefusedError()), "refused"),
+            ((socket.timeout(), None), "connected"),
+        ):
+            with self.subTest(errors=tuple(type(error).__name__ for error in errors)):
+                connections = []
+                for error in errors:
+                    connection = MagicMock()
+                    connection.__enter__.return_value.connect.side_effect = error
+                    connections.append(connection)
+                with (
+                    patch("path_probe.socket.getaddrinfo", return_value=addresses),
+                    patch("path_probe.socket.socket", side_effect=connections),
+                ):
+                    result = probe("127.0.0.1", 8765, 1)
+                self.assertEqual(result["outcome"], expected)
+                self.assertIsNotNone(result["connect_ms"])
+                if expected != "connected":
+                    self.assertIsNone(summarize([result])["median_successful_connect_ms"])
+
     def test_open_and_closed_loopback_port(self):
         with socket.socket() as listener:
             listener.bind(("127.0.0.1", 0))
