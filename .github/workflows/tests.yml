@@ -13,6 +13,20 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  web-client:
+    name: Browser client state
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Test report lifecycle
+        run: node --test tests/test_web_client.cjs
+
   unittest:
     name: Python ${{ matrix.python-version }}
     runs-on: ubuntu-latest
