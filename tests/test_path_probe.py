@@ -1,3 +1,4 @@
+import argparse
 import io
 import json
 import socket
@@ -90,6 +91,28 @@ class PathProbeTests(unittest.TestCase):
         self.assertEqual(endpoint("127.0.0.1:8080"), ("127.0.0.1", 8080))
         with self.assertRaises(Exception):
             endpoint("127.0.0.1:0")
+
+    def test_bracketed_ipv6_loopback_connects(self):
+        try:
+            listener = socket.socket(socket.AF_INET6, socket.SOCK_STREAM)
+            listener.bind(("::1", 0))
+        except OSError:
+            self.skipTest("IPv6 loopback is unavailable")
+        with listener:
+            listener.listen(1)
+            port = listener.getsockname()[1]
+            result = probe(*endpoint(f"[::1]:{port}"), 1)
+        self.assertEqual(result["outcome"], "connected")
+
+    def test_endpoint_rejects_oversized_port_without_traceback(self):
+        with self.assertRaises(Exception) as raised:
+            endpoint("127.0.0.1:" + "9" * 5000)
+        self.assertIsInstance(raised.exception, argparse.ArgumentTypeError)
+
+    def test_endpoint_rejects_malformed_ipv6_brackets(self):
+        for value in ("[::1:8765", "::1]:8765", "[localhost]:8765", "[]:8765"):
+            with self.subTest(value=value), self.assertRaises(argparse.ArgumentTypeError):
+                endpoint(value)
 
     def test_cli_rejects_aggregate_connect_wait_before_probing(self):
         with patch("path_probe.probe") as socket_probe:
