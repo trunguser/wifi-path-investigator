@@ -58,6 +58,15 @@ Offline and Gemini-assisted selections return the same fixed response schema: lo
 written action text, and explicit limitations. The UI presents the evidence and confidence before
 the recommended action.
 
+The server keeps the normalized outcome counts from its latest completed loopback run in memory.
+An assistant request must match those counts; a browser-supplied report with different outcomes
+receives `409` before local advice or a provider call. Starting another run invalidates the old
+evidence, including when the new run fails. If a run starts while a provider call is in flight,
+the older suggestion is discarded when that call returns. The provider request may still consume
+one of the per-process calls. This is a local consistency check, not authentication or durable
+proof of report provenance. Another tab's run supersedes the previous one, and restarting the
+server clears the retained evidence.
+
 **Ask Gemini to choose** is optional. It requires a `GEMINI_API_KEY` in the server process environment and the user must check the disclosure box for each browser session before clicking. Every Gemini API request must carry an explicit boolean provider-consent field; missing, false, or non-boolean consent is rejected before report processing, quota use, or provider contact. Offline requests must set consent to false. This is an explicit request-intent check, not authentication against another process already running on the same machine. The backend sends only the lab scope, sample count, and five outcome counts per service to Google's Gemini API. It does not send ports, IP addresses, SSIDs, timing measurements, free-text assessment, or raw logs. It accepts only one step ID from a small allowlist; summary, confidence, evidence references, instructions, and limitations are generated locally. A maximum of five Gemini requests is allowed per server process. There is no API key field in the browser and the key is never written to the repo. Do not commit `.env` or share terminal screenshots containing a key.
 
 The provider adapter rejects HTTP redirects. The configured API key is sent only to the fixed Gemini
