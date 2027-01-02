@@ -134,6 +134,13 @@ Both targets are deliberately loopback in this reproducible example. For investi
 
 ## Reading the result
 
+### Review a downloaded console report offline
+
+Run `python3 offline_loopback.py loopback-investigation.json` with a saved v2 web
+report (UTF-8, up to 64 KiB). The text view uses counts and medians only. It omits
+run identifiers, free text and unknown fields. Missing timings are marked explicitly.
+This command works without a running console and does not restore assistant state.
+
 The CLI reports success only when every sample connects. It assesses the local reference first and interprets the comparison only if all reference samples connected. When address resolution fails, the assessment counts the affected samples. Those samples never reached TCP. Check the outcome counts for any other failures in the same run.
 
 The CLI distinguishes a run of refusals from a run of timeouts. For mixed TCP outcomes it gives the number of successful samples. A successful TCP connection does not establish that an application answered a request.
