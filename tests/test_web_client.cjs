@@ -206,3 +206,40 @@ test("a replacement assistant request hides old advice until a fresh success", a
   assert.equal(panel.hidden, false);
   assert.equal(get("#assistant-summary").textContent, "Fresh");
 });
+
+test("incomplete run reports stay unavailable and a valid null median still renders", async () => {
+  const nodes = new Map();
+  const get = key => {
+    if (!nodes.has(key)) nodes.set(key, element());
+    return nodes.get(key);
+  };
+  const form = get("#run-form");
+  form.querySelector = get;
+  const summary = {outcomes: {refused: 1}, median_successful_connect_ms: null, median_resolved_dns_ms: 1};
+  const complete = {samples_per_service: 1, local: summary, remote: summary, assessment: "Refused"};
+  let report;
+  const context = {
+    document: {querySelector: get},
+    FormData: class { get(key) { return {local_port: "8765", remote_port: "8766", samples: "1"}[key]; } },
+    fetch: async url => ({ok: true, json: async () => url === "/api/runs" ? report : {gemini_available: false}}),
+  };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../web/app.js"), "utf8"), context);
+  const submit = () => form.listeners.submit({preventDefault() {}});
+  for (const field of ["local.median_successful_connect_ms", "remote.median_resolved_dns_ms",
+    "remote.outcomes", "remote", "assessment", "samples_per_service"]) {
+    report = structuredClone(complete);
+    const [group, key] = field.split(".");
+    if (key) delete report[group][key];
+    else delete report[group];
+    await submit();
+    assert.equal(get("#results").hidden, true, field);
+    assert.equal(get("#download").disabled, true, field);
+    assert.equal(get("#offline-assist").disabled, true, field);
+    assert.match(get("#status").textContent, /incomplete/i, field);
+  }
+  report = complete;
+  await submit();
+  assert.equal(get("#results").hidden, false);
+  assert.equal(get("#local-metric").textContent, "No successful connection");
+  assert.equal(get("#download").disabled, false);
+});
