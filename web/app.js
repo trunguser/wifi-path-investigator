@@ -15,15 +15,20 @@ function updateAssistantButtons() {
   geminiButton.disabled = offlineButton.disabled || !geminiAvailable || !consent.checked;
 }
 
+function showInitialAvailability(message) {
+  // Once a run starts its own status takes precedence over startup messages.
+  if (runRevision === 0) document.querySelector("#assistant-status").textContent = message;
+}
+
 fetch("/api/assistant/status")
   .then(response => response.json())
   .then(status => {
     geminiAvailable = status.gemini_available && status.gemini_calls_remaining > 0;
     updateAssistantButtons();
-    if (!geminiAvailable) document.querySelector("#assistant-status").textContent = "Local rules are ready. Gemini is not configured or this session reached its call limit.";
+    if (!geminiAvailable) showInitialAvailability("Local rules are ready. Gemini is not configured or this session reached its call limit.");
   })
   .catch(() => {
-    document.querySelector("#assistant-status").textContent = "Assistant status is unavailable.";
+    showInitialAvailability("Assistant status is unavailable.");
   });
 
 consent.addEventListener("change", updateAssistantButtons);

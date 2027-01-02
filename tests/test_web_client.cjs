@@ -206,3 +206,24 @@ test("a replacement assistant request hides old advice until a fresh success", a
   assert.equal(panel.hidden, false);
   assert.equal(get("#assistant-summary").textContent, "Fresh");
 });
+
+test("late startup availability cannot replace the current run instructions", async () => {
+  for (const failed of [false, true]) {
+    const nodes = {};
+    const get = id => nodes[id] ??= element();
+    let finish;
+    const pending = new Promise(resolve => { finish = resolve; });
+    const context = {document: {querySelector: get}, fetch: () => pending};
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../web/app.js"), "utf8"), context);
+    get("#run-form").listeners.input();
+    const message = get("#assistant-status").textContent;
+    finish({json: async () => {
+      if (failed) throw new Error("offline");
+      return {gemini_available: false};
+    }});
+    await new Promise(resolve => setImmediate(resolve));
+    assert.match(message, /Run a measurement/);
+    assert.equal(get("#assistant-status").textContent, message);
+    assert.equal(get("#gemini-assist").disabled, true);
+  }
+});
