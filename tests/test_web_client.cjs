@@ -100,3 +100,56 @@ test("radio grid layout respects the hidden state between snapshots", () => {
   assert.doesNotMatch(css, /\.radio-grid\s*\{[^}]*display:\s*grid/);
   assert.match(css, /\.radio-grid:not\(\[hidden\]\)\s*\{[^}]*display:\s*grid/);
 });
+
+test("editing run inputs invalidates both completed and pending evidence", async () => {
+  const nodes = new Map();
+  const get = key => {
+    if (!nodes.has(key)) nodes.set(key, element());
+    return nodes.get(key);
+  };
+  const form = get("#run-form");
+  form.querySelector = get;
+  const fields = {local_port: "8765", remote_port: "8766", samples: "1"};
+  const summary = {outcomes: {connected: 1}, median_successful_connect_ms: 1, median_resolved_dns_ms: 1};
+  const report = {samples_per_service: 1, local: summary, remote: summary, assessment: "Connected"};
+  let respond;
+  const context = {
+    document: {querySelector: get},
+    FormData: class { get(key) { return fields[key]; } },
+    fetch: async url => {
+      if (url === "/api/assistant/status") return {json: async () => ({gemini_available: true, gemini_calls_remaining: 2})};
+      assert.equal(url, "/api/runs");
+      return new Promise(resolve => { respond = () => resolve({ok: true, json: async () => report}); });
+    },
+  };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../web/app.js"), "utf8"), context);
+  get("#gemini-consent").checked = true;
+  const submit = () => form.listeners.submit({preventDefault() {}});
+  function edit(port) {
+    fields.remote_port = port;
+    form.listeners.input?.();
+  }
+  function checkInvalidated() {
+    assert.equal(get("#results").hidden, true);
+    assert.equal(get("#assistant-result").hidden, true);
+    for (const id of ["#offline-assist", "#gemini-assist", "#download"]) assert.equal(get(id).disabled, true);
+    assert.match(get("#status").textContent, /changed/i);
+  }
+  const first = submit();
+  respond();
+  await first;
+  assert.equal(get("#results").hidden, false);
+  get("#assistant-result").hidden = false;
+  edit("8767");
+  checkInvalidated();
+  const pending = submit();
+  edit("8768");
+  respond();
+  await pending;
+  checkInvalidated();
+  const fresh = submit();
+  respond();
+  await fresh;
+  assert.equal(get("#results").hidden, false);
+  assert.equal(get("#download").disabled, false);
+});

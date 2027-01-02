@@ -39,18 +39,31 @@ function renderSummary(prefix, summary) {
   document.querySelector(`#${prefix}-dns`).textContent = dns === null ? "No address resolution succeeded" : `${dns} ms median address resolution`;
 }
 
-form.addEventListener("submit", async event => {
-  event.preventDefault();
+let runRevision = 0;
+
+function invalidateReport() {
+  runRevision++;
+  resultsNode.hidden = true;
   latestReport = null;
   offlineButton.disabled = true;
   geminiButton.disabled = true;
   downloadButton.disabled = true;
   document.querySelector("#assistant-result").hidden = true;
   document.querySelector("#assistant-status").textContent = "Run a measurement before requesting another step.";
+}
+
+form.addEventListener("input", () => {
+  invalidateReport();
+  statusNode.textContent = "Settings changed. Run the investigation to collect new evidence.";
+});
+
+form.addEventListener("submit", async event => {
+  event.preventDefault();
+  invalidateReport();
+  const revision = runRevision;
   const data = new FormData(form);
   const body = Object.fromEntries(["local_port", "remote_port", "samples"].map(key => [key, Number(data.get(key))]));
   statusNode.textContent = "Measuring loopback services…";
-  resultsNode.hidden = true;
   form.querySelector("button[type=submit]").disabled = true;
   try {
     const response = await fetch("/api/runs", {
@@ -59,6 +72,7 @@ form.addEventListener("submit", async event => {
       body: JSON.stringify(body)
     });
     const report = await response.json();
+    if (revision !== runRevision) return;
     if (!response.ok) throw new Error(report.error || "The run failed");
     latestReport = report;
     downloadButton.disabled = false;
@@ -72,7 +86,7 @@ form.addEventListener("submit", async event => {
     document.querySelector("#assistant-status").textContent = "Choose a next step below.";
     document.querySelector("#assistant-result").hidden = true;
   } catch (error) {
-    statusNode.textContent = `Unable to complete the run: ${error.message}`;
+    if (revision === runRevision) statusNode.textContent = `Unable to complete the run: ${error.message}`;
   } finally {
     form.querySelector("button[type=submit]").disabled = false;
   }
