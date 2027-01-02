@@ -113,6 +113,10 @@ Compilation has a 30-second deadline. If it expires or waiting for the compiler 
 compiler process group is stopped and the radio observation remains unavailable; this does not
 indicate a Wi-Fi fault.
 
+In a series, `channel_comparisons` counts adjacent pairs with two available readings
+and lists channel-number differences in order. No pair spans missing evidence.
+Zero comparable pairs leaves continuity unknown. Differences alone cannot establish roaming.
+
 An unexpected ordinary collector exception affects only that series observation. It becomes the
 canonical `collector_internal_failure` unavailable state, its original message is not retained, and
 the remaining bounded observations continue. Unavailable observations never enter radio summaries;
