@@ -45,3 +45,20 @@ footer { font-size: 13px; padding: 18px 4px; }
 .radio-grid span, .radio-grid small { color: #60736f; font-size: 12px; }
 .radio-grid strong { font-size: 24px; color: #14624e; }
 @media (max-width: 680px) { .shell { padding: 32px 16px; } .panel { padding: 22px; } form, .cards, .method-grid, .radio-grid { grid-template-columns: 1fr; } .method { padding: 20px 8px; } }
+
+/* Keep long labels and numeric values inside their panels at high zoom. */
+.shell { overflow-wrap: anywhere; }
+.step { flex: none; }
+button { max-width: 100%; white-space: normal; min-height: 44px; }
+form input { min-width: 0; font-size: 16px; }
+form label, .radio-grid article { min-width: 0; }
+@media (max-width: 840px) {
+  .radio-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr)); }
+}
+@media (max-width: 480px) {
+  .panel { padding: 16px; }
+  .section-heading { gap: 10px; }
+  .section-heading h2 { font-size: 21px; }
+  button, .assistant-actions button { width: 100%; }
+  .consent { padding-block: 10px; }
+}
