@@ -11,6 +11,20 @@ struct Snapshot: Codable {
     let snrDb: Int?
     let channel: Int?
     let transmitRateMbps: Double?
+
+    func encode(to encoder: Encoder) throws {
+        var fields = encoder.container(keyedBy: CodingKeys.self)
+        try fields.encode(schemaVersion, forKey: .schemaVersion)
+        try fields.encode(platform, forKey: .platform)
+        try fields.encode(interfacePowerOn, forKey: .interfacePowerOn)
+        try fields.encode(available, forKey: .available)
+        // The adapter requires explicit nulls for unavailable measurements.
+        try fields.encode(rssiDbm, forKey: .rssiDbm)
+        try fields.encode(noiseDbm, forKey: .noiseDbm)
+        try fields.encode(snrDb, forKey: .snrDb)
+        try fields.encode(channel, forKey: .channel)
+        try fields.encode(transmitRateMbps, forKey: .transmitRateMbps)
+    }
 }
 
 let wifiInterface = CWWiFiClient.shared().interface()
