@@ -153,3 +153,56 @@ test("editing run inputs invalidates both completed and pending evidence", async
   assert.equal(get("#results").hidden, false);
   assert.equal(get("#download").disabled, false);
 });
+
+test("a replacement assistant request hides old advice until a fresh success", async () => {
+  const nodes = new Map();
+  const get = key => {
+    if (!nodes.has(key)) nodes.set(key, element());
+    return nodes.get(key);
+  };
+  const form = get("#run-form");
+  form.querySelector = get;
+  const summary = {outcomes: {connected: 1}, median_successful_connect_ms: 1, median_resolved_dns_ms: 1};
+  const report = {samples_per_service: 1, local: summary, remote: summary, assessment: "Connected"};
+  const suggestion = {source: "local rules", summary: "First", confidence: "observed",
+    evidence_ids: ["local.outcomes"], limitations: [], action: {title: "Check", instruction: "Repeat"}};
+  const ok = value => ({ok: true, json: async () => value});
+  let finish;
+  const pending = new Promise(resolve => { finish = resolve; });
+  const replies = [ok(suggestion), pending, ok({...suggestion, summary: "Fresh"})];
+  const context = {
+    document: {querySelector: get},
+    FormData: class { get(key) { return {local_port: "8765", remote_port: "8766", samples: "1"}[key]; } },
+    fetch: async url => {
+      if (url === "/api/assistant/status") return ok({gemini_available: true, gemini_calls_remaining: 3});
+      if (url === "/api/runs") return ok(report);
+      assert.equal(url, "/api/assistant");
+      return replies.shift();
+    },
+  };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../web/app.js"), "utf8"), context);
+  await form.listeners.submit({preventDefault() {}});
+  const offline = get("#offline-assist");
+  const gemini = get("#gemini-assist");
+  const consent = get("#gemini-consent");
+  const panel = get("#assistant-result");
+  await offline.listeners.click();
+  assert.equal(panel.hidden, false);
+  consent.checked = true;
+  consent.listeners.change();
+  const waiting = gemini.listeners.click();
+  assert.equal(panel.hidden, true);
+  consent.checked = false;
+  consent.listeners.change();
+  consent.checked = true;
+  consent.listeners.change();
+  assert.equal(gemini.disabled, true);
+  finish({ok: false, json: async () => ({error: "No suggestion"})});
+  await waiting;
+  assert.equal(panel.hidden, true);
+  assert.match(get("#assistant-status").textContent, /No suggestion/);
+  assert.equal(offline.disabled, false);
+  await offline.listeners.click();
+  assert.equal(panel.hidden, false);
+  assert.equal(get("#assistant-summary").textContent, "Fresh");
+});
