@@ -143,9 +143,9 @@ The report counts outcomes for each service. The CLI counts hostname encoding fa
 For a CLI target that resolves to multiple addresses, the probe tries them within one shared
 connect budget. A successful connection takes precedence. If none connects, a timeout takes
 precedence over other failures, then a generic connect error, and `refused` is reported only
-when every attempted address refused. This preserves a relevant uncertainty regardless of
-resolver order; the single outcome does not identify which address failed or why. The loopback
-web console uses a numeric target, so this rule mainly affects operator-selected CLI hosts.
+when every attempted address refused. For example, a timeout and a refusal in either order
+count as one `timeout` sample. The report cannot tell you whether every address timed out
+or why the connection failed. The loopback web console uses a numeric target.
 
 ## Security decisions and limits
 

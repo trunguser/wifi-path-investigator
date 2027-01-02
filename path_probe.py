@@ -80,7 +80,8 @@ def assessment(local, remote):
             )
         if outcomes.get("timeout") == total:
             return (
-                f"Every TCP connection attempt to the {label} target timed out. "
+                f"Every TCP sample for the {label} target timed out. "
+                "Individual addresses may have returned other errors. "
                 "The cause is unknown. Repeat under controlled conditions."
             )
         if outcomes["connected"] != total:
