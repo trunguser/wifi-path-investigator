@@ -34,6 +34,23 @@ def summarize_values(values):
     }
 
 
+def summarize_missing(observations):
+    """Group adjacent missing samples even when their reasons differ."""
+    reasons = {}
+    gaps = []
+    for row in observations:
+        if row["available"]:
+            continue
+        reason = row["reason_code"]
+        reasons[reason] = reasons.get(reason, 0) + 1
+        index = row["sample_index"]
+        if gaps and gaps[-1]["last_sample"] == index - 1:
+            gaps[-1]["last_sample"] = index
+        else:
+            gaps.append({"first_sample": index, "last_sample": index})
+    return {"reason_counts": reasons, "gaps": gaps}
+
+
 def collect_series(
     samples,
     interval_seconds,
@@ -77,6 +94,7 @@ def collect_series(
         "parameters": {"samples": samples, "interval_seconds": interval_seconds},
         "sample_count": len(observations),
         "available_count": len(available),
+        "missing_evidence": summarize_missing(observations),
         "unavailable_count": len(observations) - len(available),
         "observations": observations,
         "summaries": summaries,
