@@ -101,6 +101,20 @@ class WifiRadioTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_snapshot(raw_snapshot(snrDb=99))
 
+    @unittest.skipUnless(sys.platform == "darwin", "requires Swift and CoreWLAN")
+    def test_swift_missing_interface_preserves_unavailable_reason(self):
+        helper = Path(__file__).resolve().parents[1] / "macos_wifi_snapshot.swift"
+        source = helper.read_text(encoding="utf-8")
+        lookup = "CWWiFiClient.shared().interface()"
+        self.assertEqual(source.count(lookup), 1)
+        # Run the real serializer with no interface, regardless of host radio state.
+        result = subprocess.run(
+            ["xcrun", "swift", "-"],
+            input=source.replace(lookup, "Optional<CWInterface>.none"),
+            text=True, capture_output=True, timeout=60, check=True,
+        )
+        self.assertEqual(decode_helper_result(result), unavailable("measurements_unavailable"))
+
     def test_unavailable_snapshot_is_not_coerced_to_zero(self):
         snapshot = validate_snapshot(raw_snapshot(available=False, rssiDbm=None, noiseDbm=None, snrDb=None, channel=None, transmitRateMbps=None))
         self.assertFalse(snapshot["available"])
