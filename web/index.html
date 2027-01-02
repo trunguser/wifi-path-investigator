@@ -13,7 +13,7 @@
       <p class="eyebrow">Connectivity investigation · local lab</p>
       <h1>Find out what a connection test actually proves.</h1>
       <p class="intro">Compare two TCP services on your own Mac. Separate observations from conclusions before investigating Wi-Fi.</p>
-      <div class="scope"><strong>Scope of this release</strong><span>Loopback TCP investigation · no Wi-Fi radio measurement · no cloud upload</span></div>
+      <div class="scope"><strong>Local by default</strong><span>Loopback TCP tests and an optional macOS radio snapshot run locally. Only asking Gemini shares measurement counts and lab scope with Google.</span></div>
     </header>
     <section class="panel" aria-labelledby="run-title">
       <div class="section-heading"><span class="step">01</span><h2 id="run-title">Configure a controlled run</h2></div>
@@ -50,7 +50,7 @@
         <button id="offline-assist" type="button" disabled>Suggest with local rules</button>
         <button id="gemini-assist" type="button" class="secondary" disabled>Ask Gemini to choose</button>
       </div>
-      <label class="consent"><input id="gemini-consent" type="checkbox"> I choose to send only outcome counts and lab scope to Gemini for this request. Provider usage may incur charges.</label>
+      <label class="consent"><input id="gemini-consent" type="checkbox"> When I ask Gemini, I agree to share the lab scope, sample count and outcome counts per service with Google. Provider usage may incur charges.</label>
       <p id="assistant-status" role="status" aria-live="polite">Run an investigation first.</p>
       <article id="assistant-result" class="suggestion" hidden><p class="eyebrow" id="assistant-source"></p><p id="assistant-summary"></p><p class="fine" id="assistant-evidence"></p><h3 id="assistant-step"></h3><p id="assistant-instruction"></p></article>
     </section>

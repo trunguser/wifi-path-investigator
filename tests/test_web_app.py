@@ -79,6 +79,18 @@ class WebAppTests(unittest.TestCase):
             self.assertEqual(asset_status, 200)
             self.assertTrue(asset_body)
 
+    def test_console_discloses_optional_measurements_and_sharing(self):
+        status, body, _ = self.request("/")
+        self.assertEqual(status, 200)
+        scope = body.split(b'class="scope">', 1)[1].split(b"</div>", 1)[0]
+        self.assertNotIn(b"no cloud upload", scope)
+        self.assertNotIn(b"no Wi-Fi radio measurement", scope)
+        self.assertIn(b"optional macOS radio snapshot", scope)
+        self.assertIn(b"Gemini", scope)
+        consent = body.split(b'id="gemini-consent"', 1)[1].split(b"</label>", 1)[0]
+        for field in (b"lab scope", b"sample count", b"outcome counts"):
+            self.assertIn(field, consent)
+
     def test_client_disconnect_during_response_is_contained(self):
         handler = object.__new__(self.server.RequestHandlerClass)
         handler.send_response = Mock()
