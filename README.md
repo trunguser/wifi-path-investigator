@@ -35,7 +35,7 @@ Keep the reference service on port 8765 running. In another terminal, start the 
 python3 web_app.py
 ```
 
-Open `http://127.0.0.1:8787` in a browser. Set both ports to `8765` for the all-connected case, then leave one port at `8766` for the refused case. The web app runs locally; no cloud account, Docker, or installed Python package is required.
+Open `http://127.0.0.1:8787` in a browser. Set both ports to `8765` to sample one listener twice per round. The two groups are interleaved observations of the same port. To compare against a closed port, set the comparison port to `8766` after verifying it is unused. The web app runs locally; no cloud account, Docker, or installed Python package is required.
 If port 8787 is already in use, stop the earlier web server with Control-C in its Terminal, or run `python3 web_app.py --port 8788` and open `http://127.0.0.1:8788` instead. This is a web server port conflict, not a failed TCP probe.
 
 ```mermaid

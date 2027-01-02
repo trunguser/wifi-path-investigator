@@ -79,7 +79,7 @@ form.addEventListener("submit", async event => {
     renderSummary("local", report.local);
     renderSummary("remote", report.remote);
     document.querySelector("#assessment").textContent = report.assessment;
-    statusNode.textContent = `Completed ${report.samples_per_service} samples per service.`;
+    statusNode.textContent = `Completed ${report.samples_per_service} samples per group.`;
     resultsNode.hidden = false;
     offlineButton.disabled = false;
     geminiButton.disabled = !geminiAvailable || !consent.checked;
