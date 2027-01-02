@@ -25,7 +25,7 @@ STEPS = {
     },
     "repeat_run": {
         "title": "Repeat a controlled run",
-        "instruction": "Repeat the test with both services known to be running, and compare outcome counts across runs.",
+        "instruction": "Confirm that the intended listener is running on each selected port. Repeat the test and compare outcome counts across runs.",
         "evidence": "remote.outcomes",
         "summary": "This run does not establish whether the observed outcomes are stable across runs.",
         "confidence": "inconclusive",

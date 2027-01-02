@@ -137,7 +137,7 @@ class WebAppTests(unittest.TestCase):
         status, _, _ = self.request("/../path_probe.py")
         self.assertEqual(status, 404)
 
-    def test_open_and_closed_services(self):
+    def test_same_port_is_one_loopback_target(self):
         with socket.socket() as listener:
             listener.bind(("127.0.0.1", 0))
             listener.listen(4)
@@ -150,6 +150,22 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(report["remote"]["outcomes"]["connected"], 2)
         self.assertNotIn("127.0.0.1", body.decode())
         self.assertIn("did not exercise a Wi-Fi link", report["assessment"])
+        self.assertIn("same loopback port", report["assessment"])
+        self.assertNotIn("Both loopback services", report["assessment"])
+        self.assertNotIn("local_port", report)
+        self.assertNotIn("remote_port", report)
+
+    def test_same_port_preserves_different_sample_outcomes(self):
+        success = {"outcome": "connected", "dns_ms": 0, "connect_ms": 1}
+        refused = dict(success, outcome="refused")
+        payload = json.dumps({"local_port": 8765, "remote_port": 8765, "samples": 1}).encode()
+        with patch("web_app.probe", side_effect=[success, refused]):
+            status, body, _ = self.request("/api/runs", payload, {"Content-Type": "application/json"})
+        self.assertEqual(status, 200)
+        report = json.loads(body)
+        self.assertIn("same loopback port", report["assessment"])
+        self.assertEqual(report["local"]["outcomes"]["connected"], 1)
+        self.assertEqual(report["remote"]["outcomes"]["refused"], 1)
 
     def test_probe_failure_is_contained_and_releases_run_lock(self):
         payload = json.dumps(
@@ -510,6 +526,7 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(status, 200)
         result = json.loads(body)
         self.assertEqual(result["next_action"], "repeat_run")
+        self.assertNotIn("both services", result["action"]["instruction"])
         self.assertEqual(result["confidence"], "inconclusive")
         self.assertEqual(result["evidence_ids"], ["remote.outcomes"])
 

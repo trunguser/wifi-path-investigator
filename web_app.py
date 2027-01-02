@@ -97,7 +97,14 @@ class HeaderDeadlineReader:
         self.stream.close()
 
 
-def interpret_loopback(local, remote, samples):
+def interpret_loopback(local, remote, samples, *, same_port):
+    if same_port:
+        return (
+            "Both groups tested the same loopback port. "
+            f"TCP connections succeeded in {local['outcomes']['connected']} of {samples} reference "
+            f"samples and {remote['outcomes']['connected']} of {samples} comparison samples. "
+            "This run did not exercise a Wi-Fi link."
+        )
     if local["outcomes"]["connected"] < samples:
         return "The reference service did not accept every connection. Check that it is running and listening on the selected port."
     if remote["outcomes"]["connected"] == samples:
@@ -291,7 +298,9 @@ def create_server(port=8787):
                         "samples_per_service": samples,
                         "local": local,
                         "remote": remote,
-                        "assessment": interpret_loopback(local, remote, samples),
+                        "assessment": interpret_loopback(
+                            local, remote, samples, same_port=local_port == remote_port
+                        ),
                         "limitation": "This run cannot measure or diagnose Wi-Fi radio quality.",
                     }
                     normalized = normalize_report(result)

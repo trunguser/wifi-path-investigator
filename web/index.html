@@ -12,7 +12,7 @@
     <header>
       <p class="eyebrow">Connectivity investigation · local lab</p>
       <h1>Find out what a connection test actually proves.</h1>
-      <p class="intro">Compare two TCP services on your own Mac. Separate observations from conclusions before investigating Wi-Fi.</p>
+      <p class="intro">Compare TCP connection attempts on your own Mac. Separate observations from conclusions before investigating Wi-Fi.</p>
       <div class="scope"><strong>Local by default</strong><span>Loopback TCP tests and an optional macOS radio snapshot run locally. Only asking Gemini shares measurement counts and lab scope with Google.</span></div>
     </header>
     <section class="panel" aria-labelledby="run-title">
@@ -21,7 +21,7 @@
       <form id="run-form">
         <label>Listening service port<input name="local_port" type="number" min="1" max="65535" value="8765" required></label>
         <label>Comparison service port<input name="remote_port" type="number" min="1" max="65535" value="8766" required></label>
-        <label>Samples per service<input name="samples" type="number" min="1" max="10" value="5" required></label>
+        <label>Samples per group<input name="samples" type="number" min="1" max="10" value="5" required></label>
         <button type="submit">Run investigation</button>
       </form>
       <p class="fine">This web interface only probes <code>127.0.0.1</code>. It never scans a Wi-Fi network or changes your router.</p>
