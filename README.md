@@ -125,6 +125,11 @@ returns `available: false` with no synthetic measurement. The helper command has
 and malformed helper text, including decoding failures, is contained without returning stderr or a
 traceback through the HTTP API.
 
+Series reports include `median_absolute_deviation` for each numeric measurement except
+channel. This is the median distance from the sample median in the original units,
+without a scaling factor. Fewer than two available readings yield null. Zero can occur
+even with outliers, so read this alongside the range and sample count.
+
 When CoreWLAN has no interface, the helper emits explicit nulls for all five measurements.
 The adapter reports `measurements_unavailable`. Missing fields still count as invalid helper output.
 
