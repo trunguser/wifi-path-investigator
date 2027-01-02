@@ -57,13 +57,25 @@ def summarize(samples):
     }
 
 
+def resolution_assessment(label, failures, total):
+    return (
+        f"The {label} address resolution failed for {failures} of {total} samples. "
+        "TCP was not attempted for those samples. Check the host name or address "
+        "and review the outcome counts before drawing conclusions about the service."
+    )
+
+
 def assessment(local, remote):
     local_outcomes = local["outcomes"]
     remote_outcomes = remote["outcomes"]
     local_total = sum(local_outcomes.values())
     remote_total = sum(remote_outcomes.values())
+    if local_outcomes.get("dns_error"):
+        return resolution_assessment("local reference", local_outcomes["dns_error"], local_total)
     if not local_total or local_outcomes["connected"] != local_total:
         return "The local reference service did not respond consistently. Check that it accepts TCP before interpreting this as a network fault."
+    if remote_outcomes.get("dns_error"):
+        return resolution_assessment("remote", remote_outcomes["dns_error"], remote_total)
     if not remote_total or remote_outcomes["connected"] != remote_total:
         return "The local reference responded, but the remote service did not respond consistently. This does not isolate DNS, Wi-Fi, routing, or the remote server."
     return "All configured TCP connections succeeded during this run. Wi-Fi quality was not measured."
