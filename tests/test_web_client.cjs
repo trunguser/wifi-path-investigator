@@ -15,6 +15,15 @@ function element() {
   };
 }
 
+test("section links target focusable headings in reading order", () => {
+  const html = fs.readFileSync(path.join(__dirname, "../web/index.html"), "utf8");
+  const targets = Array.from(html.matchAll(/href="#([^"]+)"/g), match => match[1]);
+  const headings = Array.from(html.matchAll(/<h2 id="([^"]+)" tabindex="-1">/g), match => match[1]);
+  assert.equal(headings.length, 5);
+  assert.deepEqual(targets, [...headings, "top"]);
+  assert.match(html, /id="top" tabindex="-1"/);
+});
+
 test("a failed rerun cannot expose the previous report", async () => {
   const nodes = new Map();
   const get = selector => {
