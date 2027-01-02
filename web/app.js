@@ -8,20 +8,25 @@ const offlineButton = document.querySelector("#offline-assist");
 const geminiButton = document.querySelector("#gemini-assist");
 const consent = document.querySelector("#gemini-consent");
 
+let assistantPending = false;
+
+function updateAssistantButtons() {
+  offlineButton.disabled = assistantPending || !latestReport;
+  geminiButton.disabled = offlineButton.disabled || !geminiAvailable || !consent.checked;
+}
+
 fetch("/api/assistant/status")
   .then(response => response.json())
   .then(status => {
     geminiAvailable = status.gemini_available && status.gemini_calls_remaining > 0;
-    geminiButton.disabled = !geminiAvailable || !latestReport || !consent.checked;
+    updateAssistantButtons();
     if (!geminiAvailable) document.querySelector("#assistant-status").textContent = "Local rules are ready. Gemini is not configured or this session reached its call limit.";
   })
   .catch(() => {
     document.querySelector("#assistant-status").textContent = "Assistant status is unavailable.";
   });
 
-consent.addEventListener("change", () => {
-  geminiButton.disabled = !geminiAvailable || !latestReport || !consent.checked;
-});
+consent.addEventListener("change", updateAssistantButtons);
 
 function describe(summary) {
   const counts = Object.entries(summary.outcomes)
@@ -45,8 +50,7 @@ function invalidateReport() {
   runRevision++;
   resultsNode.hidden = true;
   latestReport = null;
-  offlineButton.disabled = true;
-  geminiButton.disabled = true;
+  updateAssistantButtons();
   downloadButton.disabled = true;
   document.querySelector("#assistant-result").hidden = true;
   document.querySelector("#assistant-status").textContent = "Run a measurement before requesting another step.";
@@ -81,8 +85,7 @@ form.addEventListener("submit", async event => {
     document.querySelector("#assessment").textContent = report.assessment;
     statusNode.textContent = `Completed ${report.samples_per_service} samples per group.`;
     resultsNode.hidden = false;
-    offlineButton.disabled = false;
-    geminiButton.disabled = !geminiAvailable || !consent.checked;
+    updateAssistantButtons();
     document.querySelector("#assistant-status").textContent = "Choose a next step below.";
     document.querySelector("#assistant-result").hidden = true;
   } catch (error) {
@@ -93,12 +96,13 @@ form.addEventListener("submit", async event => {
 });
 
 async function askAssistant(mode) {
-  if (!latestReport || (mode === "gemini" && (!geminiAvailable || !consent.checked))) return;
+  if (assistantPending || !latestReport || (mode === "gemini" && (!geminiAvailable || !consent.checked))) return;
   const reportAtStart = latestReport;
+  assistantPending = true;
+  document.querySelector("#assistant-result").hidden = true;
   const message = document.querySelector("#assistant-status");
   message.textContent = mode === "gemini" ? "Waiting for Gemini…" : "Applying local rules…";
-  offlineButton.disabled = true;
-  geminiButton.disabled = true;
+  updateAssistantButtons();
   try {
     const response = await fetch("/api/assistant", {
       method: "POST",
@@ -122,12 +126,14 @@ async function askAssistant(mode) {
   } catch (error) {
     if (latestReport === reportAtStart) message.textContent = `Assistant unavailable: ${error.message}`;
   } finally {
-    offlineButton.disabled = !latestReport;
+    assistantPending = false;
+    if (mode === "gemini") geminiAvailable = false;
+    updateAssistantButtons();
     if (mode === "gemini") {
       const status = await fetch("/api/assistant/status").then(response => response.json()).catch(() => ({gemini_calls_remaining: 0}));
-      geminiAvailable = status.gemini_calls_remaining > 0;
+      geminiAvailable = status.gemini_available && status.gemini_calls_remaining > 0;
+      updateAssistantButtons();
     }
-    geminiButton.disabled = !latestReport || !geminiAvailable || !consent.checked;
   }
 }
 

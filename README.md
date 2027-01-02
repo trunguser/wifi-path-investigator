@@ -56,7 +56,7 @@ After a run, **Suggest with local rules** selects a next step without a model or
 Offline and Gemini-assisted selections return the same fixed response schema: local summary,
 `observed` or `inconclusive` confidence, evidence field IDs, one allowlisted next action, locally
 written action text, and explicit limitations. The UI presents the evidence and confidence before
-the recommended action.
+the recommended action. Requesting another suggestion hides the earlier one immediately. If the request fails, the panel stays hidden until a new suggestion succeeds.
 
 The web report is now schema version 2 and includes a fresh, opaque `run_id` for each
 completed loopback run. The server keeps that identifier and the normalized outcome counts in
