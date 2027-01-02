@@ -74,6 +74,36 @@ class PathProbeTests(unittest.TestCase):
                 if expected != "connected":
                     self.assertIsNone(summarize([result])["median_successful_connect_ms"])
 
+    def test_cli_timeout_summary_describes_samples_not_each_address(self):
+        addresses = [
+            (socket.AF_INET, socket.SOCK_STREAM, 0, "", (host, 8765))
+            for host in ("127.0.0.1", "127.0.0.2")
+        ]
+        for first, second in (
+            (socket.timeout, ConnectionRefusedError),
+            (ConnectionRefusedError, socket.timeout),
+        ):
+            with self.subTest(first=first.__name__):
+                output = io.StringIO()
+                with (
+                    patch("path_probe.socket.getaddrinfo", return_value=addresses),
+                    patch("path_probe.socket.socket") as factory,
+                    patch("path_probe.time.monotonic", return_value=0),
+                    redirect_stdout(output),
+                ):
+                    connect = factory.return_value.__enter__.return_value.connect
+                    # The reference connects immediately. Both comparison addresses fail.
+                    connect.side_effect = [None, first(), second()]
+                    main(["--local", "127.0.0.1:8765", "--remote", "localhost:8765", "--samples", "1"])
+                self.assertEqual(connect.call_count, 3)
+                report = json.loads(output.getvalue())
+                self.assertEqual(report["remote"]["outcomes"]["timeout"], 1)
+                self.assertEqual(report["remote"]["outcomes"]["refused"], 0)
+                self.assertIsNone(report["remote"]["median_successful_connect_ms"])
+                self.assertIn("sample", report["assessment"])
+                self.assertNotIn("Every TCP connection attempt", report["assessment"])
+                self.assertIn("cause is unknown", report["assessment"])
+
     def test_open_and_closed_loopback_port(self):
         with socket.socket() as listener:
             listener.bind(("127.0.0.1", 0))
