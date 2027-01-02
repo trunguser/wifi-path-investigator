@@ -3,6 +3,7 @@ import errno
 import json
 import os
 import re
+import secrets
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -272,6 +273,7 @@ def create_server(port=8787):
             try:
                 with evidence_lock:
                     self.server.latest_run_report = None
+                    self.server.latest_run_id = None
                     self.server.run_generation += 1
                 try:
                     local_samples = []
@@ -281,8 +283,10 @@ def create_server(port=8787):
                         remote_samples.append(probe("127.0.0.1", remote_port, 0.5))
                     local = summarize(local_samples)
                     remote = summarize(remote_samples)
+                    run_id = secrets.token_urlsafe(16)
                     result = {
-                        "schema_version": 1,
+                        "schema_version": 2,
+                        "run_id": run_id,
                         "scope": "loopback TCP services only",
                         "samples_per_service": samples,
                         "local": local,
@@ -296,6 +300,7 @@ def create_server(port=8787):
                     return self.error(503, "Diagnostic evidence is unavailable")
                 with evidence_lock:
                     self.server.latest_run_report = normalized
+                    self.server.latest_run_id = run_id
                 return self.respond(200, body)
             finally:
                 run_lock.release()
@@ -323,8 +328,15 @@ def create_server(port=8787):
                     return self.error(400, "Unable to interpret this report")
                 if payload["mode"] == "gemini" and not os.environ.get("GEMINI_API_KEY"):
                     return self.error(503, "Gemini is not configured on this server")
+                run_id = payload["report"].get("run_id")
+                if type(run_id) is not str or re.fullmatch(r"[A-Za-z0-9_-]{22}", run_id) is None:
+                    return self.error(400, "Invalid run identifier")
                 with evidence_lock:
-                    current_report = report == self.server.latest_run_report
+                    current_report = (
+                        report == self.server.latest_run_report
+                        and self.server.latest_run_id is not None
+                        and secrets.compare_digest(run_id, self.server.latest_run_id)
+                    )
                     generation = self.server.run_generation
                 if not current_report:
                     return self.error(409, "Run a new measurement before requesting a step")
@@ -350,6 +362,7 @@ def create_server(port=8787):
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     server.gemini_calls = 0
     server.latest_run_report = None
+    server.latest_run_id = None
     server.run_generation = 0
     server.max_request_header_bytes = MAX_REQUEST_HEADER_BYTES
     server.request_header_timeout = 2.0
