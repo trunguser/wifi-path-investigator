@@ -101,6 +101,16 @@ test("radio grid layout respects the hidden state between snapshots", () => {
   assert.match(css, /\.radio-grid:not\(\[hidden\]\)\s*\{[^}]*display:\s*grid/);
 });
 
+test("print omits setup and controls without revealing hidden reports", () => {
+  const css = fs.readFileSync(path.join(__dirname, "../web/style.css"), "utf8");
+  const print = css.split("@media print {")[1].split("\n}")[0];
+  assert.match(print, /run-title[^}]*display: none/);
+  assert.match(print, /button[^}]*display: none/);
+  assert.doesNotMatch(print, /display: (block|grid|flex)/);
+  assert.match(print, /article[^}]*break-inside: avoid/);
+  assert.match(print, /Loopback TCP/);
+});
+
 test("editing run inputs invalidates both completed and pending evidence", async () => {
   const nodes = new Map();
   const get = key => {
