@@ -23,6 +23,14 @@ def validate_parameters(samples, interval_seconds):
         raise ValueError("interval must be between 0 and 10 seconds")
 
 
+def median_absolute_deviation(values):
+    """Unscaled MAD in the original units. One reading cannot show spread."""
+    if len(values) < 2:
+        return None
+    center = statistics.median(values)
+    return statistics.median(abs(value - center) for value in values)
+
+
 def summarize_values(values):
     if not values:
         return {"sample_count": 0, "median": None, "minimum": None, "maximum": None}
@@ -75,6 +83,10 @@ def collect_series(
         "schema_version": 1,
         "scope": "bounded macOS CoreWLAN observation series",
         "parameters": {"samples": samples, "interval_seconds": interval_seconds},
+        "median_absolute_deviation": {
+            name: median_absolute_deviation([item[name] for item in available])
+            for name in MEASUREMENTS
+        },
         "sample_count": len(observations),
         "available_count": len(available),
         "unavailable_count": len(observations) - len(available),
