@@ -18,6 +18,7 @@ def report(local_connected=2, remote_refused=2):
         "remote": {"outcomes": {"connected": 2 - remote_refused, "refused": remote_refused, "timeout": 0, "dns_error": 0, "connect_error": 0}},
         "assessment": "untrusted text",
         "target": "do-not-send.example",
+        "run_id": "private-run-marker",
     }
 
 
@@ -46,6 +47,7 @@ class AssistantEngineTests(unittest.TestCase):
             payload = json.loads(request.data)
             self.assertNotIn("do-not-send.example", json.dumps(payload))
             self.assertNotIn("untrusted text", json.dumps(payload))
+            self.assertNotIn("private-run-marker", json.dumps(payload))
             self.assertEqual(request.get_header("X-goog-api-key"), "test-only-key")
             return json.dumps({"status": "completed", "steps": [{"type": "model_output", "content": [{"type": "text", "text": '{"step_id":"inspect_comparison"}'}]}]}).encode()
 
