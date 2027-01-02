@@ -93,3 +93,10 @@ test("a failed rerun cannot expose the previous report", async () => {
   get("#download").listeners.click();
   assert.equal(downloaded, 1);
 });
+
+test("radio grid layout respects the hidden state between snapshots", () => {
+  const css = fs.readFileSync(path.join(__dirname, "../web/style.css"), "utf8");
+  // An unconditional grid display overrides the browser's hidden attribute.
+  assert.doesNotMatch(css, /\.radio-grid\s*\{[^}]*display:\s*grid/);
+  assert.match(css, /\.radio-grid:not\(\[hidden\]\)\s*\{[^}]*display:\s*grid/);
+});
