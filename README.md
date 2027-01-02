@@ -109,6 +109,8 @@ or infer interference. For a series, the Swift helper is compiled once into an a
 temporary directory and the same executable is used for every observation. This avoids adding Swift
 compiler startup to each sampling interval. Neither the executable path nor the helper command is
 derived from browser or CLI input.
+If the temporary build directory cannot be created, each requested observation reports
+`helper_compile_failed` with no measurements. The compiler never starts in this case.
 Compilation has a 30-second deadline. If it expires or waiting for the compiler fails, the isolated
 compiler process group is stopped and the radio observation remains unavailable; this does not
 indicate a Wi-Fi fault.

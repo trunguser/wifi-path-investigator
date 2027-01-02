@@ -1,6 +1,7 @@
 import io
+import json
 import unittest
-from contextlib import redirect_stderr
+from contextlib import redirect_stderr, redirect_stdout
 from unittest.mock import patch
 
 from wifi_radio import PRIVACY_NOTICE, unavailable
@@ -99,6 +100,24 @@ class WifiRadioSeriesTests(unittest.TestCase):
             with self.subTest(samples=samples, interval=interval):
                 with self.assertRaises(ValueError):
                     collect_series(samples, interval)
+
+    def test_series_cli_handles_unavailable_build_directory(self):
+        output = io.StringIO()
+        with (
+            patch("wifi_radio.platform.system", return_value="Darwin"),
+            patch("wifi_radio.tempfile.TemporaryDirectory", side_effect=OSError("private-marker")),
+            patch("wifi_radio.compile_bounded_helper") as compile_helper,
+            redirect_stdout(output),
+        ):
+            main(["--samples", "2", "--interval", "0"])
+        compile_helper.assert_not_called()
+        report = json.loads(output.getvalue())
+        self.assertEqual(report["unavailable_count"], 2)
+        self.assertEqual(report["available_count"], 0)
+        for observation in report["observations"]:
+            self.assertEqual(observation["reason_code"], "helper_compile_failed")
+            self.assertIsNone(observation["measurements"])
+        self.assertNotIn("private-marker", output.getvalue())
 
     def test_invalid_cli_parameters_do_not_compile_helper(self):
         with patch("wifi_radio_series.compiled_snapshot_collector") as compiler:

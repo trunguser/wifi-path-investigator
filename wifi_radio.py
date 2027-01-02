@@ -288,7 +288,12 @@ def compiled_snapshot_collector(runner=None, system=None):
         return
 
     script = Path(__file__).resolve().with_name("macos_wifi_snapshot.swift")
-    with tempfile.TemporaryDirectory(prefix="wifi-radio-") as directory:
+    try:
+        build_directory = tempfile.TemporaryDirectory(prefix="wifi-radio-")
+    except OSError:
+        yield lambda: unavailable("helper_compile_failed")
+        return
+    with build_directory as directory:
         executable = Path(directory) / "wifi_snapshot"
         try:
             command = ["xcrun", "swiftc", str(script), "-o", str(executable)]
