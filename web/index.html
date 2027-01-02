@@ -7,8 +7,15 @@
   <link rel="stylesheet" href="/style.css">
   <script defer src="/app.js"></script>
 </head>
-<body>
+<body id="top" tabindex="-1">
   <main class="shell">
+    <nav aria-label="Jump to section">
+      <a href="#run-title">Setup</a>
+      <a href="#result-title">Evidence</a>
+      <a href="#method-title">Reading guide</a>
+      <a href="#assistant-title">Assistant</a>
+      <a href="#radio-title">Radio</a>
+    </nav>
     <header>
       <p class="eyebrow">Connectivity investigation · local lab</p>
       <h1>Find out what a connection test actually proves.</h1>
@@ -16,7 +23,7 @@
       <div class="scope"><strong>Local by default</strong><span>Loopback TCP tests and an optional macOS radio snapshot run locally. Only asking Gemini shares measurement counts and lab scope with Google.</span></div>
     </header>
     <section class="panel" aria-labelledby="run-title">
-      <div class="section-heading"><span class="step">01</span><h2 id="run-title">Configure a controlled run</h2></div>
+      <div class="section-heading"><span class="step">01</span><h2 id="run-title" tabindex="-1">Configure a controlled run</h2></div>
       <p>Start a reference service with <code>python3 -m http.server 8765 --bind 127.0.0.1</code>. Leave port 8766 closed to observe refusal.</p>
       <form id="run-form">
         <label>Listening service port<input name="local_port" type="number" min="1" max="65535" value="8765" required></label>
@@ -27,7 +34,7 @@
       <p class="fine">This web interface only probes <code>127.0.0.1</code>. It never scans a Wi-Fi network or changes your router.</p>
     </section>
     <section class="panel" aria-labelledby="result-title">
-      <div class="section-heading"><span class="step">02</span><h2 id="result-title">Evidence and interpretation</h2></div>
+      <div class="section-heading"><span class="step">02</span><h2 id="result-title" tabindex="-1">Evidence and interpretation</h2></div>
       <p id="status" role="status" aria-live="polite">Run the lab to see measured outcomes.</p>
       <div id="results" class="results" hidden>
         <div class="cards">
@@ -40,11 +47,11 @@
       </div>
     </section>
     <section class="method" aria-labelledby="method-title">
-      <div class="section-heading"><span class="step">03</span><h2 id="method-title">How to read the evidence</h2></div>
+      <div class="section-heading"><span class="step">03</span><h2 id="method-title" tabindex="-1">How to read the evidence</h2></div>
       <div class="method-grid"><p><strong>Connected</strong><br>The selected service accepted a TCP connection during this run.</p><p><strong>Refused</strong><br>The connection was rejected. This does not establish a Wi-Fi fault.</p><p><strong>Timeout</strong><br>No response arrived within the configured window. The cause needs another experiment.</p></div>
     </section>
     <section class="panel" aria-labelledby="assistant-title">
-      <div class="section-heading"><span class="step">04</span><h2 id="assistant-title">Investigation assistant</h2></div>
+      <div class="section-heading"><span class="step">04</span><h2 id="assistant-title" tabindex="-1">Investigation assistant</h2></div>
       <p>Choose the next experiment from the measurements above. Local rules work without a key. Gemini can optionally select among the same reviewed steps; it never runs commands.</p>
       <div class="assistant-actions">
         <button id="offline-assist" type="button" disabled>Suggest with local rules</button>
@@ -55,7 +62,7 @@
       <article id="assistant-result" class="suggestion" hidden><p class="eyebrow" id="assistant-source"></p><p id="assistant-summary"></p><p class="fine" id="assistant-evidence"></p><h3 id="assistant-step"></h3><p id="assistant-instruction"></p></article>
     </section>
     <section class="panel" aria-labelledby="radio-title">
-      <div class="section-heading"><span class="step">05</span><h2 id="radio-title">macOS Wi-Fi radio snapshot</h2></div>
+      <div class="section-heading"><span class="step">05</span><h2 id="radio-title" tabindex="-1">macOS Wi-Fi radio snapshot</h2></div>
       <p>Read one point-in-time CoreWLAN snapshot without collecting SSID, BSSID, IP addresses or interface identifiers. A single snapshot describes the current link; it does not establish interference or root cause.</p>
       <button id="wifi-snapshot" type="button">Measure Wi-Fi radio</button>
       <p id="wifi-status" role="status" aria-live="polite">No radio measurement collected.</p>
@@ -67,6 +74,7 @@
         <article><span>Transmit rate</span><strong id="wifi-rate"></strong><small>Mbps</small></article>
       </div>
     </section>
+    <a href="#top">Back to top</a>
     <footer>Built as a reproducible experiment. TCP service results alone cannot establish Wi-Fi signal quality, interference, or root cause.</footer>
   </main>
 </body>
