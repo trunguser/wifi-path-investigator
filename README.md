@@ -128,6 +128,14 @@ traceback through the HTTP API.
 When CoreWLAN has no interface, the helper emits explicit nulls for all five measurements.
 The adapter reports `measurements_unavailable`. Missing fields still count as invalid helper output.
 
+### Export an existing series to CSV
+
+Use `python3 offline_series_csv.py saved-series.json > observations.csv` for a UTF-8
+v1 series up to 64 KiB. Each observation occupies one row. Unavailable readings retain
+their reason code and blank numeric cells. Elapsed offsets mark sample completion,
+including unavailable observations. The export validates observations independently
+of cached summaries and excludes free text. No hardware or running service is needed.
+
 The direct CLI validates the normalized snapshot again before serialization. Collector schema drift is emitted as canonical unavailable evidence, and an unexpected collector exception is contained without printing its message. The snapshot does not label a signal as good or bad. RSSI and noise are point-in-time observations; transmit rate is a negotiated link value rather than application throughput. A channel number alone does not demonstrate congestion or interference. Useful conclusions require repeated measurements under a stated condition and an independent connectivity or throughput experiment.
 
 Both targets are deliberately loopback in this reproducible example. For investigation on your own network, choose a known responsive local TCP service and a remote service you are allowed to test. A router with no TCP service at the chosen port is not a valid reference. The program makes sequential, bounded TCP connections; no packet capture or privileged access is needed.
