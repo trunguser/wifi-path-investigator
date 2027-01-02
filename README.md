@@ -136,6 +136,8 @@ Both targets are deliberately loopback in this reproducible example. For investi
 
 The CLI reports success only when every sample connects. It assesses the local reference first and interprets the comparison only if all reference samples connected. When address resolution fails, the assessment counts the affected samples. Those samples never reached TCP. Check the outcome counts for any other failures in the same run.
 
+The CLI distinguishes a run of refusals from a run of timeouts. For mixed TCP outcomes it gives the number of successful samples. A successful TCP connection does not establish that an application answered a request.
+
 The report counts outcomes for each service. The CLI counts hostname encoding failures as `dns_error` even when no DNS query was sent. `median_resolved_dns_ms` includes attempts for which address resolution succeeded; `median_successful_connect_ms` only includes successful connections. A refusal means the tested TCP service refused the connection; it does not prove the Wi-Fi link failed. A timeout alone does not prove a firewall is responsible. The JSON intentionally omits target names and IP addresses, but review any report before publishing it.
 
 For a CLI target that resolves to multiple addresses, the probe tries them within one shared
