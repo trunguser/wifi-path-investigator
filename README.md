@@ -118,6 +118,10 @@ canonical `collector_internal_failure` unavailable state, its original message i
 the remaining bounded observations continue. Unavailable observations never enter radio summaries;
 schema drift still stops analysis rather than being normalized into evidence.
 
+The series field `missing_evidence` groups unavailable observations by reason code and
+lists consecutive gaps as inclusive, one-based sample ranges. An empty list indicates
+complete coverage. A gap describes missing evidence, not a connection outage.
+
 Or start the web console and select **Measure Wi-Fi radio**. The browser invokes a guarded JSON
 `POST`; a plain cross-site `GET` cannot start the helper. On non-macOS systems, when Wi-Fi is off,
 when the Swift toolchain is unavailable, or when CoreWLAN does not provide valid values, the adapter
