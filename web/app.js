@@ -36,11 +36,20 @@ function describe(summary) {
   return counts || "No outcomes recorded";
 }
 
-function hasDisplaySummary(summary) {
-  const timing = value => value === null || (Number.isFinite(value) && value >= 0);
-  return summary?.outcomes && typeof summary.outcomes === "object" &&
-    !Array.isArray(summary.outcomes) && Object.keys(summary.outcomes).length > 0 &&
-    timing(summary.median_successful_connect_ms) && timing(summary.median_resolved_dns_ms);
+const outcomeNames = ["connected", "refused", "timeout", "dns_error", "connect_error"];
+
+function hasDisplaySummary(summary, samples) {
+  const counts = summary?.outcomes;
+  if (!counts || Object.keys(counts).length !== outcomeNames.length ||
+      !outcomeNames.every(name => Number.isInteger(counts[name]) && counts[name] >= 0) ||
+      outcomeNames.reduce((total, name) => total + counts[name], 0) !== samples) return false;
+
+  // Zero milliseconds is a reading. Null means that no sample qualified.
+  const median = (value, qualifying) => qualifying === 0
+    ? value === null
+    : Number.isFinite(value) && value >= 0;
+  return median(summary.median_successful_connect_ms, counts.connected) &&
+    median(summary.median_resolved_dns_ms, samples - counts.dns_error);
 }
 
 function renderSummary(prefix, summary) {
@@ -86,7 +95,8 @@ form.addEventListener("submit", async event => {
     if (revision !== runRevision) return;
     if (!response.ok) throw new Error(report.error || "The run failed");
     if (report?.samples_per_service !== body.samples || typeof report?.assessment !== "string" ||
-        !report.assessment.trim() || !hasDisplaySummary(report.local) || !hasDisplaySummary(report.remote)) {
+        !report.assessment.trim() || !hasDisplaySummary(report.local, body.samples) ||
+        !hasDisplaySummary(report.remote, body.samples)) {
       throw new Error("The report is incomplete. Run the investigation again.");
     }
     renderSummary("local", report.local);
