@@ -154,6 +154,25 @@ test("editing run inputs invalidates both completed and pending evidence", async
   assert.equal(get("#download").disabled, false);
 });
 
+test("medians show distinct contributing populations including zero-ms observations", () => {
+  const nodes = {};
+  const get = id => nodes[id] ??= element();
+  const context = {document: {querySelector: get}, fetch: () => new Promise(() => {})};
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../web/app.js"), "utf8"), context);
+  context.renderSummary("local", {
+    outcomes: {connected: 1, refused: 2, dns_error: 1},
+    median_successful_connect_ms: 0, median_resolved_dns_ms: 1.2,
+  });
+  assert.match(get("#local-metric").textContent, /^0 ms .*1 of 4 samples/);
+  assert.match(get("#local-dns").textContent, /3 of 4 samples/);
+  context.renderSummary("local", {
+    outcomes: {connected: 0, dns_error: 4},
+    median_successful_connect_ms: null, median_resolved_dns_ms: null,
+  });
+  assert.match(get("#local-metric").textContent, /^No successful/);
+  assert.match(get("#local-dns").textContent, /^No address/);
+});
+
 test("a replacement assistant request hides old advice until a fresh success", async () => {
   const nodes = new Map();
   const get = key => {

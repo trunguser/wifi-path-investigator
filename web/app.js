@@ -38,10 +38,13 @@ function describe(summary) {
 
 function renderSummary(prefix, summary) {
   document.querySelector(`#${prefix}-result`).textContent = describe(summary);
+  const total = Object.values(summary.outcomes).reduce((sum, count) => sum + count, 0);
+  const connected = summary.outcomes.connected;
+  const resolved = total - (summary.outcomes.dns_error ?? 0);
   const median = summary.median_successful_connect_ms;
-  document.querySelector(`#${prefix}-metric`).textContent = median === null ? "No successful connection" : `${median} ms median successful connect`;
+  document.querySelector(`#${prefix}-metric`).textContent = median === null ? "No successful connection" : `${median} ms median successful connect (${connected} of ${total} samples)`;
   const dns = summary.median_resolved_dns_ms;
-  document.querySelector(`#${prefix}-dns`).textContent = dns === null ? "No address resolution succeeded" : `${dns} ms median address resolution`;
+  document.querySelector(`#${prefix}-dns`).textContent = dns === null ? "No address resolution succeeded" : `${dns} ms median address resolution (${resolved} of ${total} samples)`;
 }
 
 let runRevision = 0;
