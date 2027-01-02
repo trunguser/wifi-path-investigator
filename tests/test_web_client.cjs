@@ -94,6 +94,14 @@ test("a failed rerun cannot expose the previous report", async () => {
   assert.equal(downloaded, 1);
 });
 
+test("narrow layouts constrain intrinsic control and radio card widths", () => {
+  const css = fs.readFileSync(path.join(__dirname, "../web/style.css"), "utf8");
+  assert.match(css, /button\s*\{[^}]*max-width: 100%[^}]*min-height: 44px/);
+  assert.match(css, /form input\s*\{[^}]*min-width: 0[^}]*font-size: 16px/);
+  assert.match(css, /repeat\(auto-fit, minmax\(min\(100%, 130px\), 1fr\)\)/);
+  assert.match(css, /@media \(max-width: 480px\)[\s\S]*\.assistant-actions button \{ width: 100%/);
+});
+
 test("radio grid layout respects the hidden state between snapshots", () => {
   const css = fs.readFileSync(path.join(__dirname, "../web/style.css"), "utf8");
   // An unconditional grid display overrides the browser's hidden attribute.
