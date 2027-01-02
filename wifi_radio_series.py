@@ -16,6 +16,26 @@ from wifi_radio import (
 MEASUREMENTS = ("rssi_dbm", "noise_dbm", "snr_db", "transmit_rate_mbps")
 
 
+def channel_comparisons(observations):
+    """Only consecutive available observations form a comparable pair."""
+    comparable = 0
+    changes = []
+    for left, right in zip(observations, observations[1:]):
+        if not (left["available"] and right["available"]):
+            continue
+        comparable += 1
+        previous = left["measurements"]["channel"]
+        current = right["measurements"]["channel"]
+        if previous != current:
+            changes.append({
+                "from_sample": left["sample_index"],
+                "to_sample": right["sample_index"],
+                "from_channel": previous,
+                "to_channel": current,
+            })
+    return {"comparable_pairs": comparable, "changes": changes}
+
+
 def validate_parameters(samples, interval_seconds):
     if type(samples) is not int or not 2 <= samples <= 10:
         raise ValueError("samples must be an integer from 2 to 10")
@@ -81,6 +101,7 @@ def collect_series(
         "observations": observations,
         "summaries": summaries,
         "channel_distribution": channels,
+        "channel_comparisons": channel_comparisons(observations),
         "limitation": "This series describes one local link interval; it does not establish interference or root cause.",
     }
 
