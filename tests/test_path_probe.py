@@ -93,22 +93,42 @@ class PathProbeTests(unittest.TestCase):
         self.assertEqual(result["median_resolved_dns_ms"], 3)
         self.assertEqual(result["outcomes"]["refused"], 1)
 
+    def test_cli_distinguishes_repeated_refusal_from_timeout(self):
+        success = {"outcome": "connected", "dns_ms": 1, "connect_ms": 1}
+        for outcome, expected in (("refused", "refused"), ("timeout", "timed out")):
+            failure = dict(success, outcome=outcome)
+            for reference in (True, False):
+                with self.subTest(outcome=outcome, reference=reference):
+                    pair = [failure, success] if reference else [success, failure]
+                    output = io.StringIO()
+                    with patch("path_probe.probe", side_effect=pair * 2), redirect_stdout(output):
+                        main(["--local", "127.0.0.1:8765", "--remote", "127.0.0.1:8766", "--samples", "2"])
+                    message = json.loads(output.getvalue())["assessment"]
+                    self.assertIn("local reference" if reference else "remote", message)
+                    self.assertIn(expected, message)
+                    self.assertNotIn("respond", message)
+                    self.assertNotIn("inconsistent", message)
+                    if outcome == "timeout":
+                        self.assertIn("cause is unknown", message)
+
     def test_no_wifi_conclusion_from_tcp_success(self):
         successful = {"outcomes": {"connected": 1}}
-        self.assertIn("Wi-Fi quality was not measured", assessment(successful, successful))
+        result = assessment(successful, successful)
+        self.assertIn("Wi-Fi quality was not measured", result)
+        self.assertIn("Application responses were not tested", result)
 
     def test_partial_reference_success_is_reported_as_inconsistent(self):
         partial = {"outcomes": {"connected": 1, "refused": 1}}
         healthy = {"outcomes": {"connected": 2, "refused": 0}}
         result = assessment(partial, healthy)
-        self.assertIn("local reference service did not respond consistently", result)
+        self.assertIn("local reference target succeeded in 1 of 2 samples", result)
         self.assertNotIn("Both configured TCP services responded", result)
 
     def test_partial_comparison_success_is_reported_as_inconsistent(self):
         healthy = {"outcomes": {"connected": 2, "refused": 0}}
         partial = {"outcomes": {"connected": 1, "refused": 1}}
         result = assessment(healthy, partial)
-        self.assertIn("remote service did not respond consistently", result)
+        self.assertIn("remote target succeeded in 1 of 2 samples", result)
         self.assertNotIn("Both configured TCP services responded", result)
 
     def test_cli_report_keeps_partial_reference_failure_visible(self):
@@ -120,7 +140,7 @@ class PathProbeTests(unittest.TestCase):
                 main(["--local", "127.0.0.1:8765", "--remote", "127.0.0.1:8766", "--samples", "2"])
         report = json.loads(output.getvalue())
         self.assertEqual(report["local"]["outcomes"]["connected"], 1)
-        self.assertIn("local reference service did not respond consistently", report["assessment"])
+        self.assertIn("local reference target succeeded in 1 of 2 samples", report["assessment"])
 
     def test_endpoint_validation(self):
         self.assertEqual(endpoint("127.0.0.1:8080"), ("127.0.0.1", 8080))

@@ -66,19 +66,29 @@ def resolution_assessment(label, failures, total):
 
 
 def assessment(local, remote):
-    local_outcomes = local["outcomes"]
-    remote_outcomes = remote["outcomes"]
-    local_total = sum(local_outcomes.values())
-    remote_total = sum(remote_outcomes.values())
-    if local_outcomes.get("dns_error"):
-        return resolution_assessment("local reference", local_outcomes["dns_error"], local_total)
-    if not local_total or local_outcomes["connected"] != local_total:
-        return "The local reference service did not respond consistently. Check that it accepts TCP before interpreting this as a network fault."
-    if remote_outcomes.get("dns_error"):
-        return resolution_assessment("remote", remote_outcomes["dns_error"], remote_total)
-    if not remote_total or remote_outcomes["connected"] != remote_total:
-        return "The local reference responded, but the remote service did not respond consistently. This does not isolate DNS, Wi-Fi, routing, or the remote server."
-    return "All configured TCP connections succeeded during this run. Wi-Fi quality was not measured."
+    for label, summary in (("local reference", local), ("remote", remote)):
+        outcomes = summary["outcomes"]
+        total = sum(outcomes.values())
+        if not total:
+            return f"No samples were recorded for the {label} target."
+        if outcomes.get("dns_error"):
+            return resolution_assessment(label, outcomes["dns_error"], total)
+        if outcomes.get("refused") == total:
+            return (
+                f"Every TCP connection to the {label} target was refused. "
+                "Check the selected port and whether a service is listening there."
+            )
+        if outcomes.get("timeout") == total:
+            return (
+                f"Every TCP connection attempt to the {label} target timed out. "
+                "The cause is unknown. Repeat under controlled conditions."
+            )
+        if outcomes["connected"] != total:
+            return (
+                f"TCP connections to the {label} target succeeded in {outcomes['connected']} "
+                f"of {total} samples. Review the outcome counts before inferring a cause."
+            )
+    return "All configured TCP connections succeeded during this run. Application responses were not tested. Wi-Fi quality was not measured."
 
 
 def endpoint(value):
