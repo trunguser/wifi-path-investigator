@@ -4,6 +4,10 @@ const path = require("node:path");
 const test = require("node:test");
 const vm = require("node:vm");
 
+function counts(values) {
+  return {connected: 0, refused: 0, timeout: 0, dns_error: 0, connect_error: 0, ...values};
+}
+
 function element() {
   return {
     disabled: false,
@@ -39,8 +43,8 @@ test("a failed rerun cannot expose the previous report", async () => {
       ok: true,
       body: {
         samples_per_service: 1,
-        local: {outcomes: {connected: 1}, median_successful_connect_ms: 1, median_resolved_dns_ms: 1},
-        remote: {outcomes: {connected: 1}, median_successful_connect_ms: 1, median_resolved_dns_ms: 1},
+        local: {outcomes: counts({connected: 1}), median_successful_connect_ms: 1, median_resolved_dns_ms: 1},
+        remote: {outcomes: counts({connected: 1}), median_successful_connect_ms: 1, median_resolved_dns_ms: 1},
         assessment: "Both accepted the connection.",
       },
     },
@@ -110,7 +114,7 @@ test("editing run inputs invalidates both completed and pending evidence", async
   const form = get("#run-form");
   form.querySelector = get;
   const fields = {local_port: "8765", remote_port: "8766", samples: "1"};
-  const summary = {outcomes: {connected: 1}, median_successful_connect_ms: 1, median_resolved_dns_ms: 1};
+  const summary = {outcomes: counts({connected: 1}), median_successful_connect_ms: 1, median_resolved_dns_ms: 1};
   const report = {samples_per_service: 1, local: summary, remote: summary, assessment: "Connected"};
   let respond;
   const context = {
@@ -162,7 +166,7 @@ test("a replacement assistant request hides old advice until a fresh success", a
   };
   const form = get("#run-form");
   form.querySelector = get;
-  const summary = {outcomes: {connected: 1}, median_successful_connect_ms: 1, median_resolved_dns_ms: 1};
+  const summary = {outcomes: counts({connected: 1}), median_successful_connect_ms: 1, median_resolved_dns_ms: 1};
   const report = {samples_per_service: 1, local: summary, remote: summary, assessment: "Connected"};
   const suggestion = {source: "local rules", summary: "First", confidence: "observed",
     evidence_ids: ["local.outcomes"], limitations: [], action: {title: "Check", instruction: "Repeat"}};
@@ -205,4 +209,70 @@ test("a replacement assistant request hides old advice until a fresh success", a
   await offline.listeners.click();
   assert.equal(panel.hidden, false);
   assert.equal(get("#assistant-summary").textContent, "Fresh");
+});
+
+test("incomplete run reports stay unavailable and a valid null median still renders", async () => {
+  const nodes = new Map();
+  const get = key => {
+    if (!nodes.has(key)) nodes.set(key, element());
+    return nodes.get(key);
+  };
+  const form = get("#run-form");
+  form.querySelector = get;
+  const summary = {outcomes: counts({refused: 1}), median_successful_connect_ms: null, median_resolved_dns_ms: 1};
+  const complete = {samples_per_service: 1, local: summary, remote: summary, assessment: "Refused"};
+  let report;
+  const downloads = [];
+  const context = {
+    document: {querySelector: get, createElement: () => ({click() {}})},
+    Blob,
+    URL: {createObjectURL(blob) { downloads.push(blob); return "blob:fixture"; }, revokeObjectURL() {}},
+    FormData: class { get(key) { return {local_port: "8765", remote_port: "8766", samples: "1"}[key]; } },
+    fetch: async url => ({ok: true, json: async () => url === "/api/runs" ? report : {gemini_available: false}}),
+  };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../web/app.js"), "utf8"), context);
+  const submit = () => form.listeners.submit({preventDefault() {}});
+  for (const field of ["local.median_successful_connect_ms", "remote.median_resolved_dns_ms",
+    "remote.outcomes", "remote", "assessment", "samples_per_service"]) {
+    report = structuredClone(complete);
+    const [group, key] = field.split(".");
+    if (key) delete report[group][key];
+    else delete report[group];
+    await submit();
+    assert.equal(get("#results").hidden, true, field);
+    assert.equal(get("#download").disabled, true, field);
+    assert.equal(get("#offline-assist").disabled, true, field);
+    assert.match(get("#status").textContent, /incomplete/i, field);
+  }
+  for (const outcomes of [
+    {connected: 0, refused: 0, dns_error: 0, connect_error: 0}, // missing timeout
+    counts({timeout: 1, refused: 1}),
+    counts({unknown: 1}),
+    counts({connected: 1}), // cannot have a null successful median
+  ]) {
+    report = {...complete, remote: {...summary, outcomes}};
+    await submit();
+    assert.equal(get("#results").hidden, true, JSON.stringify(outcomes));
+    get("#download").listeners.click();
+    assert.equal(downloads.length, 0);
+  }
+  report = {...complete, remote: {
+    outcomes: counts({connected: 1}), median_successful_connect_ms: 0, median_resolved_dns_ms: 0,
+  }};
+  await submit();
+  assert.match(get("#remote-metric").textContent, /^0 ms/);
+  report = {...complete, remote: {
+    outcomes: counts({dns_error: 1}), median_successful_connect_ms: null, median_resolved_dns_ms: null,
+  }};
+  await submit();
+  assert.equal(get("#remote-dns").textContent, "No address resolution succeeded");
+  report = complete;
+  await submit();
+  assert.equal(get("#results").hidden, false);
+  assert.equal(get("#local-metric").textContent, "No successful connection");
+  assert.equal(get("#download").disabled, false);
+  get("#download").listeners.click();
+  assert.equal(downloads.length, 1);
+  assert.equal(downloads[0].type, "application/json");
+  assert.deepEqual(JSON.parse(await downloads[0].text()), complete);
 });

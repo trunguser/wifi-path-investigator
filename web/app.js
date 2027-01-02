@@ -36,6 +36,22 @@ function describe(summary) {
   return counts || "No outcomes recorded";
 }
 
+const outcomeNames = ["connected", "refused", "timeout", "dns_error", "connect_error"];
+
+function hasDisplaySummary(summary, samples) {
+  const counts = summary?.outcomes;
+  if (!counts || Object.keys(counts).length !== outcomeNames.length ||
+      !outcomeNames.every(name => Number.isInteger(counts[name]) && counts[name] >= 0) ||
+      outcomeNames.reduce((total, name) => total + counts[name], 0) !== samples) return false;
+
+  // Zero milliseconds is a reading. Null means that no sample qualified.
+  const median = (value, qualifying) => qualifying === 0
+    ? value === null
+    : Number.isFinite(value) && value >= 0;
+  return median(summary.median_successful_connect_ms, counts.connected) &&
+    median(summary.median_resolved_dns_ms, samples - counts.dns_error);
+}
+
 function renderSummary(prefix, summary) {
   document.querySelector(`#${prefix}-result`).textContent = describe(summary);
   const median = summary.median_successful_connect_ms;
@@ -78,12 +94,17 @@ form.addEventListener("submit", async event => {
     const report = await response.json();
     if (revision !== runRevision) return;
     if (!response.ok) throw new Error(report.error || "The run failed");
-    latestReport = report;
-    downloadButton.disabled = false;
+    if (report?.samples_per_service !== body.samples || typeof report?.assessment !== "string" ||
+        !report.assessment.trim() || !hasDisplaySummary(report.local, body.samples) ||
+        !hasDisplaySummary(report.remote, body.samples)) {
+      throw new Error("The report is incomplete. Run the investigation again.");
+    }
     renderSummary("local", report.local);
     renderSummary("remote", report.remote);
     document.querySelector("#assessment").textContent = report.assessment;
     statusNode.textContent = `Completed ${report.samples_per_service} samples per group.`;
+    latestReport = report;
+    downloadButton.disabled = false;
     resultsNode.hidden = false;
     updateAssistantButtons();
     document.querySelector("#assistant-status").textContent = "Choose a next step below.";
