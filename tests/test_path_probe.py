@@ -11,6 +11,29 @@ from path_probe import assessment, endpoint, main, probe, summarize, validate_pa
 
 
 class PathProbeTests(unittest.TestCase):
+    def test_cli_keeps_report_when_hostname_encoding_fails(self):
+        invalid_host = "a" * 64 + ".localhost"
+        # Exercise Python's hostname encoding without allowing DNS lookups.
+        resolve = socket.getaddrinfo
+
+        def local_resolver(host, port, **kwargs):
+            return resolve(host, port, flags=socket.AI_NUMERICHOST, **kwargs)
+
+        output = io.StringIO()
+        with socket.socket() as listener, patch("socket.getaddrinfo", local_resolver):
+            listener.bind(("127.0.0.1", 0))
+            listener.listen()
+            with redirect_stdout(output):
+                main(["--local", f"127.0.0.1:{listener.getsockname()[1]}",
+                      "--remote", f"{invalid_host}:8765", "--samples", "1"])
+
+        report = json.loads(output.getvalue())
+        self.assertEqual(report["local"]["outcomes"]["connected"], 1)
+        self.assertEqual(report["remote"]["outcomes"]["dns_error"], 1)
+        self.assertIsNone(report["remote"]["median_resolved_dns_ms"])
+        self.assertIsNone(report["remote"]["median_successful_connect_ms"])
+        self.assertNotIn(invalid_host, output.getvalue())
+
     def test_multi_address_failure_does_not_depend_on_resolver_order(self):
         addresses = [
             (socket.AF_INET, socket.SOCK_STREAM, 0, "", (host, 8765))

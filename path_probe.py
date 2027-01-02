@@ -14,7 +14,7 @@ def probe(host, port, timeout):
     started = time.monotonic()
     try:
         addresses = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
-    except socket.gaierror:
+    except (socket.gaierror, UnicodeError):
         return {"outcome": "dns_error", "dns_ms": round((time.monotonic() - started) * 1000, 3), "connect_ms": None}
 
     dns_ms = round((time.monotonic() - started) * 1000, 3)
