@@ -33,6 +33,18 @@ class PathProbeTests(unittest.TestCase):
         self.assertIsNone(report["remote"]["median_resolved_dns_ms"])
         self.assertIsNone(report["remote"]["median_successful_connect_ms"])
         self.assertNotIn(invalid_host, output.getvalue())
+        self.assertIn("remote address resolution failed", report["assessment"])
+        self.assertIn("TCP was not attempted", report["assessment"])
+        self.assertNotIn("did not respond", report["assessment"])
+
+    def test_resolution_assessment_preserves_reference_priority(self):
+        mixed = {"outcomes": {"connected": 1, "dns_error": 1, "timeout": 1}}
+        failed = {"outcomes": {"connected": 0, "dns_error": 3}}
+        result = assessment(mixed, failed)
+        self.assertIn("local reference address resolution failed", result)
+        self.assertIn("1 of 3", result)
+        self.assertIn("TCP was not attempted for those samples", result)
+        self.assertNotIn("remote", result)
 
     def test_multi_address_failure_does_not_depend_on_resolver_order(self):
         addresses = [
